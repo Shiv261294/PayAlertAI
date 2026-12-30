@@ -360,7 +360,7 @@ class MainActivity : Activity() {
         statusCard.addView(statusText)
 
         val accessButton = actionButton(
-            "OPEN NOTIFICATION ACCESS",
+            tr("open_access"),
             blue
         )
 
@@ -536,7 +536,7 @@ class MainActivity : Activity() {
         statusText.text = if (monitoringActive) {
             tr("payment_monitoring")
         } else {
-            tr("access_required")
+            tr("access_required"),
         }
 
         statusText.setTextColor(
