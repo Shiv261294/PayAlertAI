@@ -12,78 +12,141 @@ import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.security.MessageDigest
 
 class PaymentNotificationService : NotificationListenerService() {
 
-    private val supportedApps = mapOf(
-        "com.google.android.apps.nbu.paisa.user" to "Google Pay",
-        "com.phonepe.app" to "PhonePe",
-        "net.one97.paytm" to "Paytm",
-        "in.org.npci.upiapp" to "BHIM"
+    private val incomingWords = listOf(
+        "received",
+        "credited",
+        "deposited",
+        "money received",
+        "amount received",
+        "added to your account",
+        "payment received",
+        "cashback received",
+        "पैसे मिले",
+        "राशि प्राप्त",
+        "जमा हुए",
+        "जमा किया गया"
+    )
+
+    private val outgoingWords = listOf(
+        "sent",
+        "debited",
+        "paid",
+        "payment successful",
+        "money transferred",
+        "amount transferred",
+        "transfer successful",
+        "paid successfully",
+        "भेजे",
+        "डेबिट",
+        "भुगतान किया",
+        "राशि भेजी"
+    )
+
+    private val amountRegex = Regex(
+        """(?:₹|INR|Rs\.?)\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)""",
+        RegexOption.IGNORE_CASE
     )
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
 
-        val appName = supportedApps[sbn.packageName] ?: return
+        try {
 
-        val notification = sbn.notification
-        val extras = notification.extras
+            if (sbn.packageName == packageName) return
 
-        val title = extras.getCharSequence(
-            Notification.EXTRA_TITLE
-        )?.toString() ?: ""
+            val notification = sbn.notification
+            val extras = notification.extras ?: return
 
-        val text = extras.getCharSequence(
-            Notification.EXTRA_TEXT
-        )?.toString() ?: ""
+            val title = extras.getCharSequence(
+                Notification.EXTRA_TITLE
+            )?.toString() ?: ""
 
-        val bigText = extras.getCharSequence(
-            Notification.EXTRA_BIG_TEXT
-        )?.toString() ?: ""
+            val text = extras.getCharSequence(
+                Notification.EXTRA_TEXT
+            )?.toString() ?: ""
 
-        val subText = extras.getCharSequence(
-            Notification.EXTRA_SUB_TEXT
-        )?.toString() ?: ""
+            val bigText = extras.getCharSequence(
+                Notification.EXTRA_BIG_TEXT
+            )?.toString() ?: ""
 
-        val message = "$title $text $bigText $subText"
+            val subText = extras.getCharSequence(
+                Notification.EXTRA_SUB_TEXT
+            )?.toString() ?: ""
 
-        val lower = message.lowercase(Locale.ROOT)
+            val message = "$title $text $bigText $subText"
+            val lower = message.lowercase(Locale.ROOT)
 
-        val incomingWords = listOf(
-            "received", "credited", "deposited",
-            "added to your account", "money received",
-            "पैसे मिले", "प्राप्त", "जमा हुए"
-        )
+            // Identify payment direction
 
-        val outgoingWords = listOf(
-            "sent", "debited", "paid",
-            "payment successful", "money transferred",
-            "भेजे", "डेबिट", "भुगतान किया"
-        )
+            val type = when {
 
-        val type = when {
-            outgoingWords.any { lower.contains(it) } -> "OUTGOING"
-            incomingWords.any { lower.contains(it) } -> "INCOMING"
-            else -> return
+                outgoingWords.any { lower.contains(it) } ->
+                    "OUTGOING"
+
+                incomingWords.any { lower.contains(it) } ->
+                    "INCOMING"
+
+                else -> return
+            }
+
+            // Extract payment amount
+
+            val amountMatch = amountRegex.find(message) ?: return
+
+            val amount = amountMatch.groupValues[1]
+                .replace(",", "")
+
+            if (amount.toDoubleOrNull() == null) return
+
+            // Identify application name automatically
+
+            val appName = getApplicationName(sbn.packageName)
+
+            // Find transaction reference if available
+
+            val referenceRegex = Regex(
+                """(?:UTR|UPI\s*REF(?:ERENCE)?|REF(?:ERENCE)?\s*NO|TXN\s*ID|TRANSACTION\s*ID)\s*[:#-]?\s*([A-Za-z0-9]+)""",
+                RegexOption.IGNORE_CASE
+            )
+
+            val reference = referenceRegex
+                .find(message)
+                ?.groupValues
+                ?.getOrNull(1) ?: ""
+
+            savePayment(
+                amount = amount,
+                type = type,
+                appName = appName,
+                notificationKey = sbn.key,
+                notificationTime = sbn.postTime,
+                reference = reference
+            )
+
+            playAlertSound(type)
+
+        } catch (_: Exception) {
+            // Ignore malformed notifications safely
         }
+    }
 
-        val amountRegex = Regex(
-            """(?:₹|INR|Rs\.?)\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)""",
-            RegexOption.IGNORE_CASE
-        )
+    private fun getApplicationName(appPackage: String): String {
 
-        val amountMatch = amountRegex.find(message) ?: return
-        val amount = amountMatch.groupValues[1]
+        return try {
 
-        savePayment(
-            amount = amount,
-            type = type,
-            appName = appName,
-            notificationKey = sbn.key
-        )
+            val appInfo = packageManager.getApplicationInfo(
+                appPackage,
+                0
+            )
 
-        if (type == "INCOMING") {
-            playAlertSound()
+            packageManager.getApplicationLabel(appInfo).toString()
+
+        } catch (_: Exception) {
+
+            appPackage.substringAfterLast(".")
         }
     }
 
@@ -91,7 +154,9 @@ class PaymentNotificationService : NotificationListenerService() {
         amount: String,
         type: String,
         appName: String,
-        notificationKey: String
+        notificationKey: String,
+        notificationTime: Long,
+        reference: String
     ) {
 
         val prefs = getSharedPreferences(
@@ -99,28 +164,50 @@ class PaymentNotificationService : NotificationListenerService() {
             MODE_PRIVATE
         )
 
-        val lastKey = prefs.getString("last_notification_key", "")
+        val fingerprintSource =
+            "$notificationKey|$notificationTime|$amount|$type|$reference"
 
-        if (lastKey == notificationKey) return
+        val fingerprint = MessageDigest
+            .getInstance("SHA-256")
+            .digest(fingerprintSource.toByteArray())
+            .joinToString("") {
+                "%02x".format(it)
+            }
+
+        // Prevent duplicate notification processing
+
+        val savedIds = JSONArray(
+            prefs.getString("processed_notifications", "[]") ?: "[]"
+        )
+
+        for (i in 0 until savedIds.length()) {
+            if (savedIds.optString(i) == fingerprint) return
+        }
 
         val payments = JSONArray(
             prefs.getString("payments", "[]") ?: "[]"
         )
 
         val record = JSONObject().apply {
+
             put("amount", amount)
             put("type", type)
             put("app", appName)
+
             put(
                 "date",
                 SimpleDateFormat(
                     "dd-MM-yyyy hh:mm a",
                     Locale.getDefault()
-                ).format(Date())
+                ).format(Date(notificationTime))
             )
+
+            put("reference", reference)
         }
 
         payments.put(record)
+
+        // Keep only latest 500 transactions
 
         val limitedPayments = JSONArray()
 
@@ -130,23 +217,40 @@ class PaymentNotificationService : NotificationListenerService() {
             limitedPayments.put(payments.getJSONObject(i))
         }
 
+        // Keep only latest 500 duplicate fingerprints
+
+        val updatedIds = JSONArray()
+
+        val idStart = maxOf(0, savedIds.length() - 499)
+
+        for (i in idStart until savedIds.length()) {
+            updatedIds.put(savedIds.optString(i))
+        }
+
+        updatedIds.put(fingerprint)
+
         prefs.edit()
             .putString("payments", limitedPayments.toString())
-            .putString("last_notification_key", notificationKey)
+            .putString("processed_notifications", updatedIds.toString())
             .apply()
     }
 
-    private fun playAlertSound() {
+    private fun playAlertSound(type: String) {
+
         try {
+
             val tone = ToneGenerator(
                 AudioManager.STREAM_NOTIFICATION,
                 80
             )
 
-            tone.startTone(
-                ToneGenerator.TONE_PROP_BEEP,
-                300
-            )
+            val toneType = if (type == "INCOMING") {
+                ToneGenerator.TONE_PROP_ACK
+            } else {
+                ToneGenerator.TONE_PROP_BEEP
+            }
+
+            tone.startTone(toneType, 300)
 
             Handler(Looper.getMainLooper()).postDelayed({
                 tone.release()
