@@ -17,34 +17,151 @@ import java.security.MessageDigest
 class PaymentNotificationService : NotificationListenerService() {
 
     private val incomingWords = listOf(
-        "received",
-        "credited",
-        "deposited",
-        "money received",
-        "amount received",
-        "added to your account",
-        "payment received",
-        "cashback received",
-        "पैसे मिले",
-        "राशि प्राप्त",
-        "जमा हुए",
-        "जमा किया गया"
-    )
+
+    // English
+    "received",
+    "credited",
+    "deposited",
+    "money received",
+    "amount received",
+    "added to your account",
+    "payment received",
+    "cashback received",
+
+    // Hindi
+    "पैसे मिले",
+    "राशि प्राप्त",
+    "जमा हुए",
+    "जमा किया गया",
+    "पैसे प्राप्त",
+
+    // Marathi
+    "पैसे मिळाले",
+    "रक्कम जमा",
+    "खात्यात जमा",
+    "रक्कम प्राप्त",
+    "जमा झाले",
+
+    // Gujarati
+    "પૈસા મળ્યા",
+    "રકમ જમા",
+    "ખાતામાં જમા",
+    "રકમ પ્રાપ્ત",
+    "જમા થયા",
+
+    // Bengali
+    "টাকা পেয়েছেন",
+    "টাকা জমা",
+    "অ্যাকাউন্টে জমা",
+
+    // Tamil
+    "பணம் பெறப்பட்டது",
+    "தொகை வரவு",
+    "கணக்கில் வரவு",
+
+    // Telugu
+    "డబ్బు అందింది",
+    "మొత్తం జమ",
+    "ఖాతాలో జమ",
+
+    // Kannada
+    "ಹಣ ಸ್ವೀಕರಿಸಲಾಗಿದೆ",
+    "ಹಣ ಜಮಾ",
+    "ಖಾತೆಗೆ ಜಮಾ",
+
+    // Malayalam
+    "പണം ലഭിച്ചു",
+    "തുക ക്രെഡിറ്റ്",
+    "അക്കൗണ്ടിൽ നിക്ഷേപിച്ചു",
+
+    // Punjabi
+    "ਪੈਸੇ ਮਿਲੇ",
+    "ਰਕਮ ਜਮ੍ਹਾਂ",
+    "ਖਾਤੇ ਵਿੱਚ ਜਮ੍ਹਾਂ",
+
+    // Urdu
+    "رقم موصول",
+    "پیسے موصول",
+    "اکاؤنٹ میں جمع",
+
+    // Odia
+    "ଟଙ୍କା ମିଳିଲା",
+    "ଟଙ୍କା ଜମା",
+    "ଖାତାରେ ଜମା"
+)
 
     private val outgoingWords = listOf(
-        "sent",
-        "debited",
-        "paid",
-        "payment successful",
-        "money transferred",
-        "amount transferred",
-        "transfer successful",
-        "paid successfully",
-        "भेजे",
-        "डेबिट",
-        "भुगतान किया",
-        "राशि भेजी"
-    )
+
+    // English
+    "sent",
+    "debited",
+    "paid",
+    "payment successful",
+    "money transferred",
+    "amount transferred",
+    "transfer successful",
+    "paid successfully",
+
+    // Hindi
+    "भेजे",
+    "डेबिट",
+    "भुगतान किया",
+    "राशि भेजी",
+    "पैसे भेजे",
+
+    // Marathi
+    "पैसे पाठवले",
+    "रक्कम वजा",
+    "खात्यातून वजा",
+    "पेमेंट केले",
+    "रक्कम पाठवली",
+
+    // Gujarati
+    "પૈસા મોકલ્યા",
+    "રકમ કપાઈ",
+    "ખાતામાંથી કપાયા",
+    "ચુકવણી કરી",
+
+    // Bengali
+    "টাকা পাঠানো হয়েছে",
+    "টাকা কেটে নেওয়া",
+    "পেমেন্ট করা হয়েছে",
+
+    // Tamil
+    "பணம் அனுப்பப்பட்டது",
+    "தொகை பற்று",
+    "பணம் செலுத்தப்பட்டது",
+
+    // Telugu
+    "డబ్బు పంపబడింది",
+    "మొత్తం డెబిట్",
+    "చెల్లింపు పూర్తయింది",
+
+    // Kannada
+    "ಹಣ ಕಳುಹಿಸಲಾಗಿದೆ",
+    "ಹಣ ಕಡಿತ",
+    "ಪಾವತಿ ಮಾಡಲಾಗಿದೆ",
+
+    // Malayalam
+    "പണം അയച്ചു",
+    "തുക ഡെബിറ്റ്",
+    "പണം അടച്ചു",
+
+    // Punjabi
+    "ਪੈਸੇ ਭੇਜੇ",
+    "ਰਕਮ ਕੱਟੀ",
+    "ਭੁਗਤਾਨ ਕੀਤਾ",
+
+    // Urdu
+    "رقم بھیجی",
+    "پیسے بھیجے",
+    "ادائیگی کی گئی",
+
+    // Odia
+    "ଟଙ୍କା ପଠାଗଲା",
+    "ରାଶି କଟିଲା",
+    "ପେମେଣ୍ଟ ହେଲା"
+)
 
     private val amountRegex = Regex(
         """(?:₹|INR|Rs\.?)\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)""",
