@@ -853,6 +853,390 @@ content.addView(reportsButton)
         }
     }
 
+// ==============================
+// REPORTS & ANALYTICS
+// ==============================
+
+private fun createReportsScreen() {
+
+    showingSettings = true
+
+    val root = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setBackgroundColor(pageBackground)
+        setPadding(dp(18), dp(18), dp(18), dp(25))
+    }
+
+    val scroll = ScrollView(this)
+
+    val content = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+    }
+
+    val header = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(22), dp(25), dp(22), dp(25))
+        background = gradient(navy, blue, 22)
+    }
+
+    header.addView(
+        label("PAYALERT AI", 24f, Color.WHITE, true)
+    )
+
+    header.addView(
+        label(
+            "Reports & Analytics",
+            16f,
+            Color.WHITE,
+            true
+        ).apply {
+            setPadding(0, dp(8), 0, 0)
+        }
+    )
+
+    content.addView(header)
+
+    val payments = JSONArray(
+        prefs.getString("payments", "[]") ?: "[]"
+    )
+
+    val dateFormat = SimpleDateFormat(
+        "dd-MM-yyyy hh:mm a",
+        Locale.getDefault()
+    )
+
+    val calendar = java.util.Calendar.getInstance()
+
+    val todayStart = java.util.Calendar.getInstance().apply {
+        set(
+            java.util.Calendar.HOUR_OF_DAY,
+            0
+        )
+        set(java.util.Calendar.MINUTE, 0)
+        set(java.util.Calendar.SECOND, 0)
+        set(java.util.Calendar.MILLISECOND, 0)
+    }.timeInMillis
+
+    val weekStart = java.util.Calendar.getInstance().apply {
+        firstDayOfWeek = java.util.Calendar.MONDAY
+        set(
+            java.util.Calendar.DAY_OF_WEEK,
+            java.util.Calendar.MONDAY
+        )
+        set(
+            java.util.Calendar.HOUR_OF_DAY,
+            0
+        )
+        set(java.util.Calendar.MINUTE, 0)
+        set(java.util.Calendar.SECOND, 0)
+        set(java.util.Calendar.MILLISECOND, 0)
+    }.timeInMillis
+
+    val monthStart = java.util.Calendar.getInstance().apply {
+        set(java.util.Calendar.DAY_OF_MONTH, 1)
+        set(java.util.Calendar.HOUR_OF_DAY, 0)
+        set(java.util.Calendar.MINUTE, 0)
+        set(java.util.Calendar.SECOND, 0)
+        set(java.util.Calendar.MILLISECOND, 0)
+    }.timeInMillis
+
+    var dailyReceived = 0.0
+    var dailySent = 0.0
+
+    var weeklyReceived = 0.0
+    var weeklySent = 0.0
+
+    var monthlyReceived = 0.0
+    var monthlySent = 0.0
+
+    var dailyCount = 0
+    var weeklyCount = 0
+    var monthlyCount = 0
+
+    for (i in 0 until payments.length()) {
+
+        val item = payments.optJSONObject(i) ?: continue
+
+        val amount = item.optString("amount", "0")
+            .replace(",", "")
+            .toDoubleOrNull() ?: continue
+
+        val type = item.optString("type")
+        val date = item.optString("date")
+
+        val transactionTime = try {
+            dateFormat.parse(date)?.time
+        } catch (_: Exception) {
+            null
+        } ?: continue
+
+        val incoming = type == "INCOMING"
+        val outgoing = type == "OUTGOING"
+
+        if (!incoming && !outgoing) continue
+
+        if (transactionTime >= todayStart) {
+
+            dailyCount++
+
+            if (incoming) dailyReceived += amount
+            if (outgoing) dailySent += amount
+        }
+
+        if (transactionTime >= weekStart) {
+
+            weeklyCount++
+
+            if (incoming) weeklyReceived += amount
+            if (outgoing) weeklySent += amount
+        }
+
+        if (transactionTime >= monthStart) {
+
+            monthlyCount++
+
+            if (incoming) monthlyReceived += amount
+            if (outgoing) monthlySent += amount
+        }
+    }
+
+    // TODAY REPORT
+
+    content.addView(sectionTitle("Daily Report"))
+
+    addReportCard(
+        content,
+        "Today's Received",
+        dailyReceived,
+        green
+    )
+
+    addReportCard(
+        content,
+        "Today's Sent",
+        dailySent,
+        red
+    )
+
+    content.addView(
+        reportCountCard("Today's Transactions", dailyCount)
+    )
+
+    // WEEKLY REPORT
+
+    content.addView(sectionTitle("Weekly Report"))
+
+    addReportCard(
+        content,
+        "This Week Received",
+        weeklyReceived,
+        green
+    )
+
+    addReportCard(
+        content,
+        "This Week Sent",
+        weeklySent,
+        red
+    )
+
+    content.addView(
+        reportCountCard("Weekly Transactions", weeklyCount)
+    )
+
+    // MONTHLY REPORT
+
+    content.addView(sectionTitle("Monthly Report"))
+
+    addReportCard(
+        content,
+        "This Month Received",
+        monthlyReceived,
+        green
+    )
+
+    addReportCard(
+        content,
+        "This Month Sent",
+        monthlySent,
+        red
+    )
+
+    content.addView(
+        reportCountCard("Monthly Transactions", monthlyCount)
+    )
+
+    // CREDIT / DEBIT SUMMARY
+
+    content.addView(sectionTitle("Credit vs Debit"))
+
+    val summaryCard = card()
+
+    summaryCard.addView(
+        label(
+            "Daily Payment Summary",
+            15f,
+            darkText,
+            true
+        )
+    )
+
+    val dailyTotal = dailyReceived + dailySent
+
+    val creditPercent = if (dailyTotal > 0) {
+        (dailyReceived / dailyTotal * 100).toInt()
+    } else 0
+
+    val debitPercent = if (dailyTotal > 0) {
+        (dailySent / dailyTotal * 100).toInt()
+    } else 0
+
+    summaryCard.addView(
+        label(
+            "Received: $creditPercent%",
+            13f,
+            green,
+            true
+        ).apply {
+            setPadding(0, dp(15), 0, dp(5))
+        }
+    )
+
+    summaryCard.addView(
+        label(
+            "Sent: $debitPercent%",
+            13f,
+            red,
+            true
+        )
+    )
+
+    content.addView(summaryCard)
+
+    // EMPTY DATA MESSAGE
+
+    if (payments.length() == 0) {
+
+        val emptyCard = card()
+
+        emptyCard.addView(
+            label(
+                "No Reports Available Yet",
+                16f,
+                darkText,
+                true
+            )
+        )
+
+        emptyCard.addView(
+            label(
+                "Reports will update automatically when payment transactions are detected.",
+                12f,
+                mutedText
+            ).apply {
+                setPadding(0, dp(8), 0, 0)
+            }
+        )
+
+        content.addView(emptyCard)
+    }
+
+    // BACK BUTTON
+
+    val backButton = actionButton(
+        "← BACK TO DASHBOARD",
+        navy
+    )
+
+    backButton.setOnClickListener {
+        createDashboard()
+    }
+
+    content.addView(backButton)
+
+    scroll.addView(content)
+
+    root.addView(
+        scroll,
+        LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.MATCH_PARENT
+        )
+    )
+
+    setContentView(root)
+}
+
+
+// REPORT AMOUNT CARD
+
+private fun addReportCard(
+    parent: LinearLayout,
+    title: String,
+    amount: Double,
+    color: Int
+) {
+
+    val reportCard = card()
+
+    reportCard.addView(
+        label(title, 12f, mutedText, true)
+    )
+
+    reportCard.addView(
+        label(
+            currency(amount),
+            23f,
+            color,
+            true
+        ).apply {
+            setPadding(0, dp(8), 0, 0)
+        }
+    )
+
+    parent.addView(reportCard)
+}
+
+
+// REPORT TRANSACTION COUNT
+
+private fun reportCountCard(
+    title: String,
+    count: Int
+): LinearLayout {
+
+    val reportCard = card()
+
+    val row = horizontalRow()
+
+    row.addView(
+        label(
+            title,
+            13f,
+            mutedText,
+            true
+        ),
+        LinearLayout.LayoutParams(
+            0,
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            1f
+        )
+    )
+
+    row.addView(
+        label(
+            count.toString(),
+            22f,
+            blue,
+            true
+        )
+    )
+
+    reportCard.addView(row)
+
+    return reportCard
+}
+    
     // ==============================
     // UI HELPERS
     // ==============================
