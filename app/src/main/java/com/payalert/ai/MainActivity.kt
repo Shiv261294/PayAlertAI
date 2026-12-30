@@ -965,7 +965,8 @@ addReportCard(content, tr("today_sent"), todayOut, red)
 content.addView(
     reportCountCard(tr("today_transactions"), todayCount)
 )
-        content.addView(sectionTitle(tr("weekly_report")))
+
+content.addView(sectionTitle(tr("weekly_report")))
 
 addReportCard(content, tr("weekly_received"), weeklyIn, green)
 addReportCard(content, tr("weekly_sent"), weeklyOut, red)
@@ -974,7 +975,7 @@ content.addView(
     reportCountCard(tr("weekly_transactions"), weeklyCount)
 )
 
-        content.addView(sectionTitle(tr("monthly_report")))
+content.addView(sectionTitle(tr("monthly_report")))
 
 addReportCard(content, tr("monthly_received"), monthlyIn, green)
 addReportCard(content, tr("monthly_sent"), monthlyOut, red)
