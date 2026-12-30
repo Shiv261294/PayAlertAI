@@ -959,11 +959,11 @@ class MainActivity : Activity() {
 
         content.addView(sectionTitle(tr("daily_report")))
 
-addReportCard(content, tr("today_received"), todayIn, green)
-addReportCard(content, tr("today_sent"), todayOut, red)
+addReportCard(content, tr("today_received"), dailyIn, green)
+addReportCard(content, tr("today_sent"), dailyOut, red)
 
 content.addView(
-    reportCountCard(tr("today_transactions"), todayCount)
+    reportCountCard(tr("today_transactions"), dailyCount)
 )
 
 content.addView(sectionTitle(tr("weekly_report")))
