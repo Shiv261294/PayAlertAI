@@ -33,8 +33,7 @@ class MainActivity : Activity() {
     private val navy = Color.rgb(15, 35, 75)
     private val blue = Color.rgb(35, 100, 220)
     private val green = Color.rgb(20, 160, 100)
-    private val background = Color.rgb(243, 246, 251)
-
+    private val pageBackground = Color.rgb(243, 246, 251)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         createDashboard()
@@ -49,7 +48,7 @@ class MainActivity : Activity() {
 
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(background)
+            setBackgroundColor(pageBackground)
         }
 
         val scroll = ScrollView(this)
