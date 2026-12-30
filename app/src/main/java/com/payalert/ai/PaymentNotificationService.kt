@@ -164,15 +164,21 @@ class PaymentNotificationService : NotificationListenerService() {
             MODE_PRIVATE
         )
 
-        val fingerprintSource =
-            "$notificationKey|$notificationTime|$amount|$type|$reference"
+        val fingerprintSource = if (reference.isNotBlank()) {
 
-        val fingerprint = MessageDigest
-            .getInstance("SHA-256")
-            .digest(fingerprintSource.toByteArray())
-            .joinToString("") {
-                "%02x".format(it)
-            }
+    "$appName|$amount|$type|${reference.trim().uppercase(Locale.ROOT)}"
+
+} else {
+
+    "$notificationKey|$notificationTime|$amount|$type"
+}
+
+val fingerprint = MessageDigest
+    .getInstance("SHA-256")
+    .digest(fingerprintSource.toByteArray())
+    .joinToString("") {
+        "%02x".format(it)
+    }
 
         // Prevent duplicate notification processing
 
