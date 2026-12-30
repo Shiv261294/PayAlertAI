@@ -174,6 +174,18 @@ class MainActivity : Activity() {
         addWeightedCard(actionRow, settingsButton)
 
         content.addView(actionRow)
+        // REPORTS & ANALYTICS BUTTON
+
+val reportsButton = actionButton(
+    "📊 REPORTS & ANALYTICS",
+    Color.rgb(20, 145, 115)
+)
+
+reportsButton.setOnClickListener {
+    createReportsScreen()
+}
+
+content.addView(reportsButton)
 
         // MONITORING STATUS
 
