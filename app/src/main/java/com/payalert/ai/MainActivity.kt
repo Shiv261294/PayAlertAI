@@ -408,7 +408,7 @@ class MainActivity : Activity() {
 
         val todayReceivedCard = smallCard()
         todayReceivedCard.addView(
-            label("Today's Received", 12f, mutedText, true)
+            label(tr("today_received"), 12f, mutedText, true)
         )
 
         todayReceivedText = label("₹0.00", 18f, green, true)
@@ -416,7 +416,7 @@ class MainActivity : Activity() {
 
         val todaySentCard = smallCard()
         todaySentCard.addView(
-            label("Today's Sent", 12f, mutedText, true)
+            label(tr("today_sent"), 12f, mutedText, true)
         )
 
         todaySentText = label("₹0.00", 18f, red, true)
@@ -430,7 +430,7 @@ class MainActivity : Activity() {
         val countCard = card()
 
         countCard.addView(
-            label("Total Transactions", 13f, mutedText, true)
+            label(tr("total_transactions"), 13f, mutedText, true)
         )
 
         countText = label("0", 22f, blue, true)
@@ -461,7 +461,7 @@ class MainActivity : Activity() {
         content.addView(historyCard)
 
         val clearButton = actionButton(
-            "CLEAR PAYMENT HISTORY",
+            tr("clear_history"),
             red
         )
 
