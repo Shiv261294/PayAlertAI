@@ -231,15 +231,18 @@ if (amount.toDoubleOrNull() == null) return
 
             // Find transaction reference if available
 
-            val referenceRegex = Regex(
-                """(?:UTR|UPI\s*REF(?:ERENCE)?|REF(?:ERENCE)?\s*NO|TXN\s*ID|TRANSACTION\s*ID)\s*[:#-]?\s*([A-Za-z0-9]+)""",
-                RegexOption.IGNORE_CASE
-            )
+            // Improved multilingual transaction reference detection
 
-            val reference = referenceRegex
-                .find(message)
-                ?.groupValues
-                ?.getOrNull(1) ?: ""
+val referenceRegex = Regex(
+    """(?:UTR(?:\s*(?:NO|NUMBER))?|UPI\s*(?:REF(?:ERENCE)?|TXN|TRANSACTION)\s*(?:NO|NUMBER|ID)?|REF(?:ERENCE)?\s*(?:NO|NUMBER|ID)|TXN\s*(?:ID|NO|NUMBER|REF)|TRANSACTION\s*(?:ID|NO|NUMBER|REF)|RRN|BANK\s*REF(?:ERENCE)?|TRANS(?:ACTION)?\s*REF(?:ERENCE)?|व्यवहार\s*(?:क्रमांक|आईडी)|संदर्भ\s*क्रमांक|વ્યવહાર\s*(?:નંબર|આઈડી)|સંદર્ભ\s*નંબર|লেনদেন\s*আইডি|பரிவர்த்தனை\s*(?:எண்|ஐடி)|లావాదేవీ\s*(?:నంబర్|ఐడి)|ವಹಿವಾಟು\s*(?:ಸಂಖ್ಯೆ|ಐಡಿ)|ഇടപാട്\s*(?:നമ്പർ|ഐഡി)|ਲੈਣ-ਦੇਣ\s*(?:ਨੰਬਰ|ਆਈਡੀ)|لین\s*دین\s*(?:نمبر|آئی ڈی)|କାରବାର\s*(?:ନମ୍ବର|ଆଇଡି))\s*[:#=-]?\s*([A-Za-z0-9/-]+)""",
+    RegexOption.IGNORE_CASE
+)
+
+val reference = referenceRegex
+    .find(message)
+    ?.groupValues
+    ?.getOrNull(1)
+    ?: ""
 
             savePayment(
                 amount = amount,
