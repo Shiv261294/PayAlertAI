@@ -583,6 +583,86 @@ content.addView(reportsButton)
         soundCard.addView(outgoingSwitch)
 
         root.addView(soundCard)
+        // ==============================
+// APP LANGUAGE SELECTOR
+// ==============================
+
+root.addView(sectionTitle("App Language"))
+
+val languageCard = card()
+
+languageCard.addView(
+    label(
+        "Choose Your Preferred Language",
+        15f,
+        darkText,
+        true
+    )
+)
+
+val languages = arrayOf(
+    "English",
+    "हिंदी",
+    "मराठी",
+    "ગુજરાતી",
+    "বাংলা",
+    "தமிழ்",
+    "తెలుగు",
+    "ಕನ್ನಡ",
+    "മലയാളം",
+    "ਪੰਜਾਬੀ",
+    "اردو",
+    "ଓଡ଼ିଆ"
+)
+
+val languageCodes = arrayOf(
+    "en", "hi", "mr", "gu", "bn", "ta",
+    "te", "kn", "ml", "pa", "ur", "or"
+)
+
+val savedLanguage = prefs.getString(
+    "app_language",
+    "en"
+) ?: "en"
+
+val languageSpinner = Spinner(this)
+
+languageSpinner.adapter = ArrayAdapter(
+    this,
+    android.R.layout.simple_spinner_dropdown_item,
+    languages
+)
+
+val selectedIndex = languageCodes.indexOf(savedLanguage)
+    .coerceAtLeast(0)
+
+languageSpinner.setSelection(selectedIndex)
+
+languageCard.addView(languageSpinner)
+
+languageSpinner.onItemSelectedListener =
+    object : android.widget.AdapterView.OnItemSelectedListener {
+
+        override fun onItemSelected(
+            parent: android.widget.AdapterView<*>?,
+            view: View?,
+            position: Int,
+            id: Long
+        ) {
+            prefs.edit()
+                .putString(
+                    "app_language",
+                    languageCodes[position]
+                )
+                .apply()
+        }
+
+        override fun onNothingSelected(
+            parent: android.widget.AdapterView<*>?
+        ) {}
+    }
+
+root.addView(languageCard)
 
         root.addView(sectionTitle("Monitoring"))
 
