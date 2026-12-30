@@ -237,27 +237,40 @@ class PaymentNotificationService : NotificationListenerService() {
 
     private fun playAlertSound(type: String) {
 
-        try {
+    val prefs = getSharedPreferences(
+        "PayAlertAI",
+        MODE_PRIVATE
+    )
 
-            val tone = ToneGenerator(
-                AudioManager.STREAM_NOTIFICATION,
-                80
-            )
-
-            val toneType = if (type == "INCOMING") {
-                ToneGenerator.TONE_PROP_ACK
-            } else {
-                ToneGenerator.TONE_PROP_BEEP
-            }
-
-            tone.startTone(toneType, 300)
-
-            Handler(Looper.getMainLooper()).postDelayed({
-                tone.release()
-            }, 500)
-
-        } catch (_: Exception) {
-            // Sound unavailable
-        }
+    val enabled = if (type == "INCOMING") {
+        prefs.getBoolean("incoming_sound_enabled", true)
+    } else {
+        prefs.getBoolean("outgoing_sound_enabled", true)
     }
+
+    if (!enabled) return
+
+    try {
+
+        val tone = ToneGenerator(
+            AudioManager.STREAM_NOTIFICATION,
+            80
+        )
+
+        val toneType = if (type == "INCOMING") {
+            ToneGenerator.TONE_PROP_ACK
+        } else {
+            ToneGenerator.TONE_PROP_BEEP
+        }
+
+        tone.startTone(toneType, 300)
+
+        Handler(Looper.getMainLooper()).postDelayed({
+            tone.release()
+        }, 500)
+
+    } catch (_: Exception) {
+        // Sound unavailable
+    }
+}
 }
