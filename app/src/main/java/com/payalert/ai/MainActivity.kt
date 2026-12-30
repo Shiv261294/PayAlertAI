@@ -706,138 +706,207 @@ class MainActivity : Activity() {
 
     private fun createSettingsScreen() {
 
-        showingSettings = true
+    showingSettings = true
 
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(18), dp(18), dp(20))
-            setBackgroundColor(pageBackground)
-        }
+    val root = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(18), dp(18), dp(18), dp(20))
+        setBackgroundColor(pageBackground)
+    }
 
-        root.addView(
-            label(
-                "PAYALERT AI",
-                25f,
-                navy,
-                true
-            )
+    val scrollView = ScrollView(this)
+
+    val content = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(0, 0, 0, dp(15))
+    }
+
+    // APP HEADER
+    content.addView(
+        label("PAYALERT AI", 25f, navy, true)
+    )
+
+    content.addView(
+        sectionTitle(tr("settings"))
+    )
+
+    // SMART PAYMENT ALERT SETTINGS
+    content.addView(
+        sectionTitle("Smart Payment Alerts")
+    )
+
+    val soundCard = card()
+
+    soundCard.addView(
+        label(
+            "Incoming Payment Sound",
+            15f,
+            darkText,
+            true
+        )
+    )
+
+    val incomingSwitch = Switch(this).apply {
+
+        text = tr("incoming_sound")
+
+        isChecked = prefs.getBoolean(
+            "incoming_sound_enabled",
+            true
         )
 
-        root.addView(
-            sectionTitle(tr("settings"))
-        )
-
-        val soundCard = card()
-
-        soundCard.addView(
-            label("Smart Payment Alerts", 16f, darkText, true)
-        )
-
-        val incomingSwitch = Switch(this).apply {
-            text = tr("incoming_sound")
-            isChecked = prefs.getBoolean(
-                "incoming_sound_enabled",
-                true
-            )
-
-            setOnCheckedChangeListener { _, checked ->
-                prefs.edit()
-                    .putBoolean("incoming_sound_enabled", checked)
-                    .apply()
-            }
-        }
-
-        soundCard.addView(incomingSwitch)
-
-        val outgoingSwitch = Switch(this).apply {
-            text = tr("outgoing_sound")
-            isChecked = prefs.getBoolean(
-                "outgoing_sound_enabled",
-                true
-            )
-
-            setOnCheckedChangeListener { _, checked ->
-                prefs.edit()
-                    .putBoolean("outgoing_sound_enabled", checked)
-                    .apply()
-            }
-        }
-
-        soundCard.addView(outgoingSwitch)
-        root.addView(soundCard)
-
-        root.addView(sectionTitle("Language"))
-
-        val languageCard = card()
-
-        val languageSpinner = Spinner(this)
-
-        languageSpinner.adapter = ArrayAdapter(
-            this,
-            android.R.layout.simple_spinner_dropdown_item,
-            languageNames
-        )
-
-        val savedLanguage =
-            prefs.getString("app_language", "en") ?: "en"
-
-        val selectedIndex =
-            languageCodes.indexOf(savedLanguage).coerceAtLeast(0)
-
-        languageSpinner.setSelection(selectedIndex)
-
-        languageCard.addView(languageSpinner)
-
-        val applyButton = actionButton(
-            "APPLY LANGUAGE",
-            blue
-        )
-
-        applyButton.setOnClickListener {
-
-            val selectedPosition =
-                languageSpinner.selectedItemPosition
+        setOnCheckedChangeListener { _, checked ->
 
             prefs.edit()
-                .putString(
-                    "app_language",
-                    languageCodes[selectedPosition]
+                .putBoolean(
+                    "incoming_sound_enabled",
+                    checked
                 )
+                .apply()
+        }
+    }
+
+    soundCard.addView(incomingSwitch)
+
+    soundCard.addView(
+        label(
+            "Outgoing Payment Sound",
+            15f,
+            darkText,
+            true
+        )
+    )
+
+    val outgoingSwitch = Switch(this).apply {
+
+        text = tr("outgoing_sound")
+
+        isChecked = prefs.getBoolean(
+            "outgoing_sound_enabled",
+            true
+        )
+
+        setOnCheckedChangeListener { _, checked ->
+
+            prefs.edit()
+                .putBoolean(
+                    "outgoing_sound_enabled",
+                    checked
+                )
+                .apply()
+        }
+    }
+
+    soundCard.addView(outgoingSwitch)
+
+    content.addView(soundCard)
+
+    // LANGUAGE SETTINGS
+    content.addView(
+        sectionTitle(tr("language"))
+    )
+
+    val languageCard = card()
+
+    languageCard.addView(
+        label(
+            "Select Your Preferred Language",
+            15f,
+            darkText,
+            true
+        )
+    )
+
+    val languageSpinner = Spinner(this)
+
+    languageSpinner.adapter = ArrayAdapter(
+        this,
+        android.R.layout.simple_spinner_dropdown_item,
+        languageNames
+    )
+
+    val savedLanguage =
+        prefs.getString("app_language", "en") ?: "en"
+
+    val selectedIndex =
+        languageCodes.indexOf(savedLanguage).coerceAtLeast(0)
+
+    languageSpinner.setSelection(selectedIndex)
+
+    languageCard.addView(languageSpinner)
+
+    // APPLY LANGUAGE BUTTON
+    val applyButton = actionButton(
+        tr("apply_language"),
+        blue
+    )
+
+    applyButton.setOnClickListener {
+
+        val selectedPosition =
+            languageSpinner.selectedItemPosition
+
+        if (selectedPosition in languageCodes.indices) {
+
+            val selectedCode =
+                languageCodes[selectedPosition]
+
+            prefs.edit()
+                .putString("app_language", selectedCode)
                 .apply()
 
             Toast.makeText(
                 this,
-                "Language updated",
+                "Language updated successfully",
                 Toast.LENGTH_SHORT
             ).show()
 
             createDashboard()
         }
-
-        languageCard.addView(applyButton)
-        root.addView(languageCard)
-
-        val backButton = actionButton(
-            "← BACK TO DASHBOARD",
-            navy
-        )
-
-        backButton.setOnClickListener {
-            createDashboard()
-        }
-
-        root.addView(
-            backButton,
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(48)
-            ).apply {
-                setMargins(0, dp(20), 0, 0)
-            }
-        )
-
-        setContentView(root)
     }
+
+    languageCard.addView(applyButton)
+
+    content.addView(languageCard)
+
+    // BACK TO DASHBOARD
+    val backButton = actionButton(
+        tr("back_dashboard"),
+        navy
+    )
+
+    backButton.setOnClickListener {
+        createDashboard()
+    }
+
+    content.addView(
+        backButton,
+        LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            dp(48)
+        ).apply {
+            setMargins(
+                0,
+                dp(20),
+                0,
+                0
+            )
+        }
+    )
+
+    scrollView.addView(content)
+
+    root.addView(
+        scrollView,
+        LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            0,
+            1f
+        )
+    )
+
+    setContentView(root)
+}
 
     private fun createReportsScreen() {
 
