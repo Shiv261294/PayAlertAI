@@ -536,7 +536,7 @@ class MainActivity : Activity() {
         statusText.text = if (monitoringActive) {
             tr("payment_monitoring")
         } else {
-            "NOTIFICATION ACCESS REQUIRED"
+            tr("access_required")
         }
 
         statusText.setTextColor(
