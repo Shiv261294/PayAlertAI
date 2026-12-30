@@ -13,7 +13,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.*
 import org.json.JSONArray
-import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -41,6 +40,8 @@ class MainActivity : Activity() {
     private val darkText = Color.rgb(25, 40, 70)
     private val mutedText = Color.rgb(125, 140, 165)
 
+    private var showingSettings = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -52,52 +53,45 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        updateDashboard()
+
+        if (!showingSettings) {
+            updateDashboard()
+        }
     }
 
+    // ==============================
+    // MAIN DASHBOARD
+    // ==============================
+
     private fun createDashboard() {
+
+        showingSettings = false
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(pageBackground)
         }
 
-        val scroll = ScrollView(this).apply {
-            clipToPadding = false
-        }
+        val scroll = ScrollView(this)
 
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(18), dp(18), dp(30))
         }
 
-        // PREMIUM HEADER
+        // HEADER
 
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(22), dp(25), dp(22), dp(25))
-            background = gradient(
-                navy,
-                Color.rgb(35, 75, 145),
-                25
-            )
+            background = gradient(navy, Color.rgb(35, 75, 145), 25)
             elevation = dp(5).toFloat()
         }
 
-        val brandRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-
-        val brand = label(
-            "PAYALERT AI",
-            25f,
-            Color.WHITE,
-            true
-        )
+        val brandRow = horizontalRow()
 
         brandRow.addView(
-            brand,
+            label("PAYALERT AI", 25f, Color.WHITE, true),
             LinearLayout.LayoutParams(
                 0,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -105,41 +99,36 @@ class MainActivity : Activity() {
             )
         )
 
-        val version = label(
-            "VERSION 1.0",
-            10f,
-            Color.WHITE,
-            true
-        )
-
+        val version = label("VERSION 1.0", 10f, Color.WHITE, true)
         version.background = rounded(
-            Color.argb(45, 255, 255, 255),
-            30
+            Color.argb(45, 255, 255, 255), 30
         )
         version.setPadding(dp(12), dp(7), dp(12), dp(7))
 
         brandRow.addView(version)
         header.addView(brandRow)
 
-        val subtitle = label(
-            "SMART UPI PAYMENT ASSISTANT",
-            11f,
-            Color.rgb(190, 210, 245),
-            true
+        header.addView(
+            label(
+                "SMART UPI PAYMENT ASSISTANT",
+                11f,
+                Color.rgb(190, 210, 245),
+                true
+            ).apply {
+                setPadding(0, dp(7), 0, 0)
+            }
         )
 
-        subtitle.setPadding(0, dp(7), 0, 0)
-        header.addView(subtitle)
-
-        val welcome = label(
-            "Your Money.\nYour Alerts.",
-            28f,
-            Color.WHITE,
-            true
+        header.addView(
+            label(
+                "Your Money.\nYour Alerts.",
+                28f,
+                Color.WHITE,
+                true
+            ).apply {
+                setPadding(0, dp(24), 0, dp(8))
+            }
         )
-
-        welcome.setPadding(0, dp(24), 0, dp(8))
-        header.addView(welcome)
 
         header.addView(
             label(
@@ -151,25 +140,51 @@ class MainActivity : Activity() {
 
         content.addView(header)
 
+        // DASHBOARD ACTIONS
+
+        content.addView(sectionTitle("Dashboard Actions"))
+
+        val actionRow = horizontalRow()
+
+        val refreshAppButton = actionButton(
+            "↻ REFRESH APP",
+            blue
+        )
+
+        refreshAppButton.setOnClickListener {
+            recreate()
+
+            Toast.makeText(
+                this,
+                "App refreshed",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+
+        val settingsButton = actionButton(
+            "⚙ SETTINGS",
+            navy
+        )
+
+        settingsButton.setOnClickListener {
+            createSettingsScreen()
+        }
+
+        addWeightedCard(actionRow, refreshAppButton)
+        addWeightedCard(actionRow, settingsButton)
+
+        content.addView(actionRow)
+
         // MONITORING STATUS
 
         content.addView(sectionTitle("Monitoring Status"))
 
         val statusCard = card()
+        val statusRow = horizontalRow()
 
-        val statusRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-
-        val statusIcon = label(
-            "●",
-            22f,
-            green,
-            true
+        statusRow.addView(
+            label("●", 22f, green, true)
         )
-
-        statusRow.addView(statusIcon)
 
         statusText = label(
             "Checking notification access...",
@@ -229,14 +244,9 @@ class MainActivity : Activity() {
             )
         )
 
-        totalText = label(
-            "₹0.00",
-            34f,
-            Color.WHITE,
-            true
-        )
-
+        totalText = label("₹0.00", 34f, Color.WHITE, true)
         totalText.setPadding(0, dp(10), 0, dp(8))
+
         totalCard.addView(totalText)
 
         totalCard.addView(
@@ -254,34 +264,20 @@ class MainActivity : Activity() {
         val statsRow = horizontalRow()
 
         val receivedCard = smallCard()
-
         receivedCard.addView(
-            label("↓  MONEY RECEIVED", 11f, mutedText, true)
+            label("↓ MONEY RECEIVED", 11f, mutedText, true)
         )
 
-        receivedText = label(
-            "₹0.00",
-            22f,
-            green,
-            true
-        )
-
+        receivedText = label("₹0.00", 22f, green, true)
         receivedText.setPadding(0, dp(10), 0, 0)
         receivedCard.addView(receivedText)
 
         val sentCard = smallCard()
-
         sentCard.addView(
-            label("↑  MONEY SENT", 11f, mutedText, true)
+            label("↑ MONEY SENT", 11f, mutedText, true)
         )
 
-        sentText = label(
-            "₹0.00",
-            22f,
-            red,
-            true
-        )
-
+        sentText = label("₹0.00", 22f, red, true)
         sentText.setPadding(0, dp(10), 0, 0)
         sentCard.addView(sentText)
 
@@ -297,34 +293,20 @@ class MainActivity : Activity() {
         val todayRow = horizontalRow()
 
         val todayReceivedCard = smallCard()
-
         todayReceivedCard.addView(
             label("TODAY RECEIVED", 10f, mutedText, true)
         )
 
-        todayReceivedText = label(
-            "₹0.00",
-            19f,
-            green,
-            true
-        )
-
+        todayReceivedText = label("₹0.00", 19f, green, true)
         todayReceivedText.setPadding(0, dp(9), 0, 0)
         todayReceivedCard.addView(todayReceivedText)
 
         val todaySentCard = smallCard()
-
         todaySentCard.addView(
             label("TODAY SENT", 10f, mutedText, true)
         )
 
-        todaySentText = label(
-            "₹0.00",
-            19f,
-            red,
-            true
-        )
-
+        todaySentText = label("₹0.00", 19f, red, true)
         todaySentText.setPadding(0, dp(9), 0, 0)
         todaySentCard.addView(todaySentText)
 
@@ -336,16 +318,10 @@ class MainActivity : Activity() {
         // TRANSACTION COUNT
 
         val countCard = card()
-
         val countRow = horizontalRow()
 
         countRow.addView(
-            label(
-                "TOTAL TRANSACTIONS",
-                12f,
-                mutedText,
-                true
-            ),
+            label("TOTAL TRANSACTIONS", 12f, mutedText, true),
             LinearLayout.LayoutParams(
                 0,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -353,16 +329,10 @@ class MainActivity : Activity() {
             )
         )
 
-        countText = label(
-            "0",
-            23f,
-            blue,
-            true
-        )
+        countText = label("0", 23f, blue, true)
 
         countRow.addView(countText)
         countCard.addView(countRow)
-
         content.addView(countCard)
 
         // RECENT TRANSACTIONS
@@ -372,11 +342,7 @@ class MainActivity : Activity() {
         val historyHeader = horizontalRow()
 
         historyHeader.addView(
-            label(
-                "Your latest payment activity",
-                12f,
-                mutedText
-            ),
+            label("Your latest payment activity", 12f, mutedText),
             LinearLayout.LayoutParams(
                 0,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -384,16 +350,14 @@ class MainActivity : Activity() {
             )
         )
 
-        val refreshButton = actionButton(
-            "↻ REFRESH",
-            blue
-        )
+        val refreshButton = actionButton("↻ REFRESH", blue)
 
         refreshButton.setOnClickListener {
             updateDashboard()
+
             Toast.makeText(
                 this,
-                "Dashboard Updated",
+                "Payment History Updated",
                 Toast.LENGTH_SHORT
             ).show()
         }
@@ -425,7 +389,6 @@ class MainActivity : Activity() {
 
                     prefs.edit()
                         .remove("payments")
-                        .remove("last_notification_key")
                         .apply()
 
                     updateDashboard()
@@ -477,9 +440,206 @@ class MainActivity : Activity() {
         )
 
         setContentView(root)
+
+        updateDashboard()
     }
 
+    // ==============================
+    // SETTINGS SCREEN
+    // ==============================
+
+    private fun createSettingsScreen() {
+
+        showingSettings = true
+
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(pageBackground)
+            setPadding(dp(18), dp(18), dp(18), dp(25))
+        }
+
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(22), dp(25), dp(22), dp(25))
+            background = gradient(navy, Color.rgb(35, 75, 145), 22)
+        }
+
+        header.addView(
+            label("PAYALERT AI", 24f, Color.WHITE, true)
+        )
+
+        header.addView(
+            label(
+                "Application Settings",
+                13f,
+                Color.rgb(215, 225, 245)
+            ).apply {
+                setPadding(0, dp(8), 0, 0)
+            }
+        )
+
+        root.addView(header)
+
+        root.addView(sectionTitle("Smart Payment Alerts"))
+
+        val soundCard = card()
+
+        soundCard.addView(
+            label(
+                "Incoming Payment Sound",
+                16f,
+                darkText,
+                true
+            )
+        )
+
+        soundCard.addView(
+            label(
+                "Play an alert when money is received.",
+                12f,
+                mutedText
+            ).apply {
+                setPadding(0, dp(5), 0, dp(12))
+            }
+        )
+
+        val incomingSwitch = Switch(this).apply {
+            text = "Incoming Sound"
+            textSize = 14f
+            setTextColor(darkText)
+            isChecked = prefs.getBoolean(
+                "incoming_sound_enabled",
+                true
+            )
+        }
+
+        incomingSwitch.setOnCheckedChangeListener { _, checked ->
+            prefs.edit()
+                .putBoolean("incoming_sound_enabled", checked)
+                .apply()
+        }
+
+        soundCard.addView(incomingSwitch)
+
+        val divider = View(this).apply {
+            setBackgroundColor(Color.rgb(225, 230, 240))
+        }
+
+        val dividerParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            dp(1)
+        )
+
+        dividerParams.setMargins(0, dp(15), 0, dp(15))
+        soundCard.addView(divider, dividerParams)
+
+        soundCard.addView(
+            label(
+                "Outgoing Payment Sound",
+                16f,
+                darkText,
+                true
+            )
+        )
+
+        soundCard.addView(
+            label(
+                "Play an alert when money is sent.",
+                12f,
+                mutedText
+            ).apply {
+                setPadding(0, dp(5), 0, dp(12))
+            }
+        )
+
+        val outgoingSwitch = Switch(this).apply {
+            text = "Outgoing Sound"
+            textSize = 14f
+            setTextColor(darkText)
+            isChecked = prefs.getBoolean(
+                "outgoing_sound_enabled",
+                true
+            )
+        }
+
+        outgoingSwitch.setOnCheckedChangeListener { _, checked ->
+            prefs.edit()
+                .putBoolean("outgoing_sound_enabled", checked)
+                .apply()
+        }
+
+        soundCard.addView(outgoingSwitch)
+
+        root.addView(soundCard)
+
+        root.addView(sectionTitle("Monitoring"))
+
+        val monitoringCard = card()
+
+        monitoringCard.addView(
+            label(
+                "Payment monitoring uses Android Notification Access.",
+                13f,
+                darkText
+            )
+        )
+
+        val accessButton = actionButton(
+            "OPEN NOTIFICATION ACCESS",
+            blue
+        )
+
+        accessButton.setOnClickListener {
+            startActivity(
+                Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+            )
+        }
+
+        monitoringCard.addView(accessButton)
+        root.addView(monitoringCard)
+
+        root.addView(sectionTitle("App Information"))
+
+        val infoCard = card()
+
+        infoCard.addView(
+            label(
+                "PayAlert AI Version 1.0",
+                14f,
+                darkText,
+                true
+            )
+        )
+
+        infoCard.addView(
+            label(
+                "Your payment records and sound preferences are stored locally on this device.",
+                12f,
+                mutedText
+            ).apply {
+                setPadding(0, dp(7), 0, 0)
+            }
+        )
+
+        root.addView(infoCard)
+
+        val backButton = actionButton(
+            "← BACK TO DASHBOARD",
+            navy
+        )
+
+        backButton.setOnClickListener {
+            createDashboard()
+        }
+
+        root.addView(backButton)
+
+        setContentView(root)
+    }
+
+    // ==============================
     // DASHBOARD DATA
+    // ==============================
 
     private fun updateDashboard() {
 
@@ -559,8 +719,6 @@ class MainActivity : Activity() {
 
         countText.text = count.toString()
 
-        // EMPTY HISTORY
-
         if (payments.length() == 0) {
 
             val emptyCard = card()
@@ -599,15 +757,12 @@ class MainActivity : Activity() {
             val app = item.optString("app", "Payment App")
             val amount = item.optString("amount", "0")
             val date = item.optString("date", "")
+            val reference = item.optString("reference", "")
 
             val incoming = type == "INCOMING"
 
             val transactionCard = card()
-
-            val row = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-            }
+            val row = horizontalRow()
 
             val icon = TextView(this).apply {
                 text = if (incoming) "↓" else "↑"
@@ -615,25 +770,21 @@ class MainActivity : Activity() {
                 gravity = Gravity.CENTER
                 setTypeface(null, Typeface.BOLD)
 
-                setTextColor(
-                    if (incoming) green else red
-                )
+                setTextColor(if (incoming) green else red)
 
                 background = rounded(
-                    if (incoming)
+                    if (incoming) {
                         Color.rgb(225, 248, 238)
-                    else
-                        Color.rgb(255, 232, 234),
+                    } else {
+                        Color.rgb(255, 232, 234)
+                    },
                     50
                 )
             }
 
             row.addView(
                 icon,
-                LinearLayout.LayoutParams(
-                    dp(48),
-                    dp(48)
-                )
+                LinearLayout.LayoutParams(dp(48), dp(48))
             )
 
             val details = LinearLayout(this).apply {
@@ -642,12 +793,7 @@ class MainActivity : Activity() {
             }
 
             details.addView(
-                label(
-                    app,
-                    15f,
-                    darkText,
-                    true
-                )
+                label(app, 15f, darkText, true)
             )
 
             details.addView(
@@ -659,12 +805,18 @@ class MainActivity : Activity() {
             )
 
             details.addView(
-                label(
-                    date,
-                    10f,
-                    mutedText
-                )
+                label(date, 10f, mutedText)
             )
+
+            if (reference.isNotBlank()) {
+                details.addView(
+                    label(
+                        "Reference: $reference",
+                        10f,
+                        mutedText
+                    )
+                )
+            }
 
             row.addView(
                 details,
@@ -689,7 +841,9 @@ class MainActivity : Activity() {
         }
     }
 
+    // ==============================
     // UI HELPERS
+    // ==============================
 
     private fun label(
         textValue: String,
@@ -699,7 +853,6 @@ class MainActivity : Activity() {
     ): TextView {
 
         return TextView(this).apply {
-
             text = textValue
             textSize = size
             setTextColor(color)
@@ -860,5 +1013,15 @@ class MainActivity : Activity() {
     private fun dp(value: Int): Int {
 
         return (value * resources.displayMetrics.density).toInt()
+    }
+
+    @Deprecated("Deprecated in Android")
+    override fun onBackPressed() {
+
+        if (showingSettings) {
+            createDashboard()
+        } else {
+            super.onBackPressed()
+        }
     }
 }
