@@ -606,7 +606,7 @@ class MainActivity : Activity() {
 
             emptyCard.addView(
                 label(
-                    "No Transactions Yet",
+                    tr("no_transactions"),
                     16f,
                     darkText,
                     true
