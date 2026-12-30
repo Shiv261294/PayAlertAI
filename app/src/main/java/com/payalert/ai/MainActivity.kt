@@ -957,65 +957,31 @@ class MainActivity : Activity() {
             }
         }
 
-        content.addView(sectionTitle("Daily Report"))
+        content.addView(sectionTitle(tr("daily_report")))
 
-        addReportCard(
-            content,
-            tr("money_received"),
-            dailyIn,
-            green
-        )
+addReportCard(content, tr("today_received"), todayIn, green)
+addReportCard(content, tr("today_sent"), todayOut, red)
 
-        addReportCard(
-            content,
-            tr("money_sent"),
-            dailyOut,
-            red
-        )
+content.addView(
+    reportCountCard(tr("today_transactions"), todayCount)
+)
+        content.addView(sectionTitle(tr("weekly_report")))
 
-        content.addView(
-            reportCountCard("Today's Transactions", dailyCount)
-        )
+addReportCard(content, tr("weekly_received"), weeklyIn, green)
+addReportCard(content, tr("weekly_sent"), weeklyOut, red)
 
-        content.addView(sectionTitle("Weekly Report"))
+content.addView(
+    reportCountCard(tr("weekly_transactions"), weeklyCount)
+)
 
-        addReportCard(
-            content,
-            "This Week Received",
-            weeklyIn,
-            green
-        )
+        content.addView(sectionTitle(tr("monthly_report")))
 
-        addReportCard(
-            content,
-            "This Week Sent",
-            weeklyOut,
-            red
-        )
+addReportCard(content, tr("monthly_received"), monthlyIn, green)
+addReportCard(content, tr("monthly_sent"), monthlyOut, red)
 
-        content.addView(
-            reportCountCard("Weekly Transactions", weeklyCount)
-        )
-
-        content.addView(sectionTitle("Monthly Report"))
-
-        addReportCard(
-            content,
-            "This Month Received",
-            monthlyIn,
-            green
-        )
-
-        addReportCard(
-            content,
-            "This Month Sent",
-            monthlyOut,
-            red
-        )
-
-        content.addView(
-            reportCountCard("Monthly Transactions", monthlyCount)
-        )
+content.addView(
+    reportCountCard(tr("monthly_transactions"), monthlyCount)
+)
 
         val backButton = actionButton(
             "← BACK TO DASHBOARD",
