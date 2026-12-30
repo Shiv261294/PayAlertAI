@@ -14,141 +14,11 @@ import android.view.ViewGroup
 import android.widget.*
 import org.json.JSONArray
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
 class MainActivity : Activity() {
-    // =====================================
-// PAYALERT AI - LANGUAGE SYSTEM
-// =====================================
-
-private fun tr(key: String): String {
-
-    val lang = getSharedPreferences(
-        "PayAlertAI",
-        MODE_PRIVATE
-    ).getString("app_language", "en") ?: "en"
-
-    val translations = mapOf(
-
-        "dashboard" to arrayOf(
-            "Dashboard", "डैशबोर्ड", "डॅशबोर्ड",
-            "ડેશબોર્ડ", "ড্যাশবোর্ড", "டாஷ்போர்டு",
-            "డాష్‌బోర్డ్", "ಡ್ಯಾಶ್‌ಬೋರ್ಡ್",
-            "ഡാഷ്ബോർഡ്", "ਡੈਸ਼ਬੋਰਡ", "ڈیش بورڈ",
-            "ଡ୍ୟାସବୋର୍ଡ"
-        ),
-
-        "settings" to arrayOf(
-            "Settings", "सेटिंग्स", "सेटिंग्ज",
-            "સેટિંગ્સ", "সেটিংস", "அமைப்புகள்",
-            "సెట్టింగ్స్", "ಸೆಟ್ಟಿಂಗ್‌ಗಳು",
-            "ക്രമീകരണങ്ങൾ", "ਸੈਟਿੰਗਾਂ", "ترتیبات",
-            "ସେଟିଂସ୍"
-        ),
-
-        "reports" to arrayOf(
-            "Reports & Analytics", "रिपोर्ट और विश्लेषण",
-            "अहवाल आणि विश्लेषण", "રિપોર્ટ અને વિશ્લેષણ",
-            "রিপোর্ট ও বিশ্লেষণ", "அறிக்கைகள் மற்றும் பகுப்பாய்வு",
-            "నివేదికలు మరియు విశ్లేషణ",
-            "ವರದಿಗಳು ಮತ್ತು ವಿಶ್ಲೇಷಣೆ",
-            "റിപ്പോർട്ടുകളും വിശകലനവും",
-            "ਰਿਪੋਰਟਾਂ ਅਤੇ ਵਿਸ਼ਲੇਸ਼ਣ",
-            "رپورٹس اور تجزیات", "ରିପୋର୍ଟ ଏବଂ ବିଶ୍ଳେଷଣ"
-        ),
-
-        "total_payments" to arrayOf(
-            "Total Payments", "कुल भुगतान", "एकूण पेमेंट",
-            "કુલ ચુકવણી", "মোট পেমেন্ট", "மொத்தப் பணப்பரிவர்த்தனைகள்",
-            "మొత్తం చెల్లింపులు", "ಒಟ್ಟು ಪಾವತಿಗಳು",
-            "ആകെ പേയ്‌മെന്റുകൾ", "ਕੁੱਲ ਭੁਗਤਾਨ",
-            "کل ادائیگیاں", "ମୋଟ ପେମେଣ୍ଟ"
-        ),
-
-        "money_received" to arrayOf(
-            "Money Received", "प्राप्त धन", "मिळालेले पैसे",
-            "મળેલ નાણાં", "প্রাপ্ত অর্থ", "பெறப்பட்ட பணம்",
-            "అందుకున్న డబ్బు", "ಸ್ವೀಕರಿಸಿದ ಹಣ",
-            "ലഭിച്ച പണം", "ਪ੍ਰਾਪਤ ਹੋਏ ਪੈਸੇ",
-            "وصول شدہ رقم", "ପ୍ରାପ୍ତ ଟଙ୍କା"
-        ),
-
-        "money_sent" to arrayOf(
-            "Money Sent", "भेजा गया धन", "पाठवलेले पैसे",
-            "મોકલેલ નાણાં", "পাঠানো অর্থ", "அனுப்பிய பணம்",
-            "పంపిన డబ్బు", "ಕಳುಹಿಸಿದ ಹಣ",
-            "അയച്ച പണം", "ਭੇਜੇ ਗਏ ਪੈਸੇ",
-            "بھیجی گئی رقم", "ପଠାଯାଇଥିବା ଟଙ୍କା"
-        ),
-
-        "recent_transactions" to arrayOf(
-            "Recent Transactions", "हाल के लेनदेन",
-            "अलीकडील व्यवहार", "તાજેતરના વ્યવહારો",
-            "সাম্প্রতিক লেনদেন", "சமீபத்திய பரிவர்த்தனைகள்",
-            "ఇటీవలి లావాదేవీలు", "ಇತ್ತೀಚಿನ ವಹಿವಾಟುಗಳು",
-            "സമീപകാല ഇടപാടുകൾ", "ਹਾਲੀਆ ਲੈਣ-ਦੇਣ",
-            "حالیہ لین دین", "ସାମ୍ପ୍ରତିକ କାରବାର"
-        ),
-
-        "refresh" to arrayOf(
-            "Refresh App", "ऐप रीफ्रेश करें", "ॲप रिफ्रेश करा",
-            "એપ રિફ્રેશ કરો", "অ্যাপ রিফ্রেশ করুন",
-            "செயலியைப் புதுப்பிக்கவும்", "యాప్ రిఫ్రెష్ చేయండి",
-            "ಆ್ಯಪ್ ರಿಫ್ರೆಶ್ ಮಾಡಿ", "ആപ്പ് പുതുക്കുക",
-            "ਐਪ ਰਿਫ੍ਰੈਸ਼ ਕਰੋ", "ایپ ریفریش کریں",
-            "ଆପ୍ ରିଫ୍ରେଶ୍ କରନ୍ତୁ"
-        ),
-
-        "incoming_sound" to arrayOf(
-            "Incoming Payment Sound", "पैसे आने की आवाज",
-            "पैसे मिळाल्याचा आवाज", "પૈસા મળ્યાનો અવાજ",
-            "টাকা আসার শব্দ", "பணம் வந்ததற்கான ஒலி",
-            "డబ్బు వచ్చిన శబ్దం", "ಹಣ ಬಂದ ಶಬ್ದ",
-            "പണം ലഭിച്ച ശബ്ദം", "ਪੈਸੇ ਆਉਣ ਦੀ ਆਵਾਜ਼",
-            "رقم موصول ہونے کی آواز", "ଟଙ୍କା ଆସିବା ଶବ୍ଦ"
-        ),
-
-        "outgoing_sound" to arrayOf(
-            "Outgoing Payment Sound", "पैसे भेजने की आवाज",
-            "पैसे पाठवल्याचा आवाज", "પૈસા મોકલ્યાનો અવાજ",
-            "টাকা পাঠানোর শব্দ", "பணம் அனுப்பியதற்கான ஒலி",
-            "డబ్బు పంపిన శబ్దం", "ಹಣ ಕಳುಹಿಸಿದ ಶಬ್ದ",
-            "പണം അയച്ച ശബ്ദം", "ਪੈਸੇ ਭੇਜਣ ਦੀ ਆਵਾਜ਼",
-            "رقم بھیجنے کی آواز", "ଟଙ୍କା ପଠାଇବା ଶବ୍ଦ"
-        ),
-
-        "payment_monitoring" to arrayOf(
-            "Payment Monitoring Active", "भुगतान निगरानी चालू है",
-            "पेमेंट मॉनिटरिंग सुरू आहे", "ચુકવણી મોનિટરિંગ ચાલુ છે",
-            "পেমেন্ট পর্যবেক্ষণ চালু আছে", "பணம் கண்காணிப்பு இயங்குகிறது",
-            "చెల్లింపుల పర్యవేక్షణ ప్రారంభమైంది",
-            "ಪಾವತಿ ಮೇಲ್ವಿಚಾರಣೆ ಸಕ್ರಿಯವಾಗಿದೆ",
-            "പേയ്മെന്റ് നിരീക്ഷണം സജീവമാണ്",
-            "ਭੁਗਤਾਨ ਨਿਗਰਾਨੀ ਚਾਲੂ ਹੈ",
-            "ادائیگی کی نگرانی فعال ہے",
-            "ପେମେଣ୍ଟ ନିରୀକ୍ଷଣ ସକ୍ରିୟ ଅଛି"
-        )
-    )
-
-    val index = when (lang) {
-        "en" -> 0
-        "hi" -> 1
-        "mr" -> 2
-        "gu" -> 3
-        "bn" -> 4
-        "ta" -> 5
-        "te" -> 6
-        "kn" -> 7
-        "ml" -> 8
-        "pa" -> 9
-        "ur" -> 10
-        "or" -> 11
-        else -> 0
-    }
-
-    return translations[key]?.get(index) ?: key
-}
 
     private lateinit var historyLayout: LinearLayout
     private lateinit var statusText: TextView
@@ -173,6 +43,111 @@ private fun tr(key: String): String {
 
     private var showingSettings = false
 
+    private val languageCodes = arrayOf(
+        "en", "hi", "mr", "gu", "bn", "ta",
+        "te", "kn", "ml", "pa", "ur", "or"
+    )
+
+    private val languageNames = arrayOf(
+        "English", "हिंदी", "मराठी", "ગુજરાતી",
+        "বাংলা", "தமிழ்", "తెలుగు", "ಕನ್ನಡ",
+        "മലയാളം", "ਪੰਜਾਬੀ", "اردو", "ଓଡ଼ିଆ"
+    )
+
+    private val translations = mapOf(
+        "dashboard" to arrayOf(
+            "Dashboard", "डैशबोर्ड", "डॅशबोर्ड", "ડેશબોર્ડ",
+            "ড্যাশবোর্ড", "டாஷ்போர்டு", "డాష్‌బోర్డ్", "ಡ್ಯಾಶ್‌ಬೋರ್ಡ್",
+            "ഡാഷ്ബോർഡ്", "ਡੈਸ਼ਬੋਰਡ", "ڈیش بورڈ", "ଡ୍ୟାସବୋର୍ଡ"
+        ),
+        "settings" to arrayOf(
+            "Settings", "सेटिंग्स", "सेटिंग्ज", "સેટિંગ્સ",
+            "সেটিংস", "அமைப்புகள்", "సెట్టింగ్స్", "ಸೆಟ್ಟಿಂಗ್‌ಗಳು",
+            "ക്രമീകരണങ്ങൾ", "ਸੈਟਿੰਗਾਂ", "ترتیبات", "ସେଟିଂସ୍"
+        ),
+        "reports" to arrayOf(
+            "Reports & Analytics", "रिपोर्ट और विश्लेषण",
+            "अहवाल आणि विश्लेषण", "રિપોર્ટ અને વિશ્લેષણ",
+            "রিপোর্ট ও বিশ্লেষণ", "அறிக்கைகள்",
+            "నివేదికలు", "ವರದಿಗಳು", "റിപ്പോർട്ടുകൾ",
+            "ਰਿਪੋਰਟਾਂ", "رپورٹس", "ରିପୋର୍ଟ"
+        ),
+        "total_payments" to arrayOf(
+            "Total Payment Volume", "कुल भुगतान राशि",
+            "एकूण पेमेंट रक्कम", "કુલ ચુકવણી",
+            "মোট পেমেন্ট", "மொத்த பணம்",
+            "మొత్తం చెల్లింపులు", "ಒಟ್ಟು ಪಾವತಿ",
+            "മൊത്തം പേയ്മെന്റ്", "ਕੁੱਲ ਭੁਗਤਾਨ",
+            "کل ادائیگی", "ମୋଟ ପେମେଣ୍ଟ"
+        ),
+        "money_received" to arrayOf(
+            "Money Received", "प्राप्त राशि", "मिळालेली रक्कम",
+            "મળેલી રકમ", "প্রাপ্ত অর্থ", "பெறப்பட்ட தொகை",
+            "అందిన మొత్తం", "ಸ್ವೀಕರಿಸಿದ ಹಣ",
+            "ലഭിച്ച പണം", "ਪ੍ਰਾਪਤ ਰਕਮ",
+            "موصول رقم", "ପ୍ରାପ୍ତ ରାଶି"
+        ),
+        "money_sent" to arrayOf(
+            "Money Sent", "भेजी गई राशि", "पाठवलेली रक्कम",
+            "મોકલેલી રકમ", "পাঠানো অর্থ", "அனுப்பிய தொகை",
+            "పంపిన మొత్తం", "ಕಳುಹಿಸಿದ ಹಣ",
+            "അയച്ച പണം", "ਭੇਜੀ ਰਕਮ",
+            "بھیجی گئی رقم", "ପଠାଯାଇଥିବା ରାଶି"
+        ),
+        "recent_transactions" to arrayOf(
+            "Recent Transactions", "हाल के लेनदेन",
+            "अलीकडील व्यवहार", "તાજેતરના વ્યવહારો",
+            "সাম্প্রতিক লেনদেন", "சமீபத்திய பரிவர்த்தனைகள்",
+            "ఇటీవలి లావాదేవీలు", "ಇತ್ತೀಚಿನ ವಹಿವಾಟುಗಳು",
+            "സമീപകാല ഇടപാടുകൾ", "ਹਾਲੀਆ ਲੈਣ-ਦੇਣ",
+            "حالیہ لین دین", "ସାମ୍ପ୍ରତିକ କାରବାର"
+        ),
+        "refresh" to arrayOf(
+            "Refresh", "रिफ्रेश", "रिफ्रेश", "રિફ્રેશ",
+            "রিফ্রেশ", "புதுப்பிக்க", "రిఫ్రెష్",
+            "ರಿಫ್ರೆಶ್", "പുതുക്കുക", "ਰਿਫ੍ਰੈਸ਼",
+            "ریفریش", "ରିଫ୍ରେସ୍"
+        ),
+        "incoming_sound" to arrayOf(
+            "Incoming Payment Sound", "पैसे आने की आवाज",
+            "पैसे मिळण्याचा आवाज", "પૈસા મળવાનો અવાજ",
+            "টাকা পাওয়ার শব্দ", "பணம் வந்த ஒலி",
+            "డబ్బు వచ్చిన శబ్దం", "ಹಣ ಬಂದ ಶಬ್ದ",
+            "പണം ലഭിച്ച ശബ്ദം", "ਪੈਸੇ ਆਉਣ ਦੀ ਆਵਾਜ਼",
+            "رقم موصول ہونے کی آواز", "ଟଙ୍କା ଆସିବା ଶବ୍ଦ"
+        ),
+        "outgoing_sound" to arrayOf(
+            "Outgoing Payment Sound", "पैसे भेजने की आवाज",
+            "पैसे पाठवण्याचा आवाज", "પૈસા મોકલવાનો અવાજ",
+            "টাকা পাঠানোর শব্দ", "பணம் அனுப்பிய ஒலி",
+            "డబ్బు పంపిన శబ్దం", "ಹಣ ಕಳುಹಿಸಿದ ಶಬ್ದ",
+            "പണം അയച്ച ശബ്ദം", "ਪੈਸੇ ਭੇਜਣ ਦੀ ਆਵਾਜ਼",
+            "رقم بھیجنے کی آواز", "ଟଙ୍କା ପଠାଇବା ଶବ୍ଦ"
+        ),
+        "payment_monitoring" to arrayOf(
+            "PAYMENT MONITORING ACTIVE",
+            "भुगतान निगरानी सक्रिय",
+            "पेमेंट मॉनिटरिंग सुरू",
+            "ચુકવણી મોનિટરિંગ સક્રિય",
+            "পেমেন্ট পর্যবেক্ষণ সক্রিয়",
+            "பணம் கண்காணிப்பு செயலில்",
+            "చెల్లింపు పర్యవేక్షణ ప్రారంభం",
+            "ಪಾವತಿ ಮೇಲ್ವಿಚಾರಣೆ ಸಕ್ರಿಯ",
+            "പേയ്മെന്റ് നിരീക്ഷണം സജീവം",
+            "ਭੁਗਤਾਨ ਨਿਗਰਾਨੀ ਸਰਗਰਮ",
+            "ادائیگی کی نگرانی فعال",
+            "ପେମେଣ୍ଟ ନିରୀକ୍ଷଣ ସକ୍ରିୟ"
+        )
+    )
+
+    private fun tr(key: String): String {
+        val index = languageCodes.indexOf(
+            prefs.getString("app_language", "en")
+        ).coerceAtLeast(0)
+
+        return translations[key]?.getOrNull(index) ?: key
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -190,10 +165,6 @@ private fun tr(key: String): String {
         }
     }
 
-    // ==============================
-    // MAIN DASHBOARD
-    // ==============================
-
     private fun createDashboard() {
 
         showingSettings = false
@@ -207,93 +178,49 @@ private fun tr(key: String): String {
 
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(18), dp(18), dp(30))
+            setPadding(dp(17), dp(15), dp(17), dp(25))
         }
-
-        // HEADER
 
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(22), dp(25), dp(22), dp(25))
-            background = gradient(navy, Color.rgb(35, 75, 145), 25)
-            elevation = dp(5).toFloat()
+            gravity = Gravity.CENTER
+            setPadding(dp(20), dp(27), dp(20), dp(27))
+            background = gradient(navy, blue, 22)
         }
 
-        val brandRow = horizontalRow()
-
-        brandRow.addView(
-            label("PAYALERT AI", 25f, Color.WHITE, true),
-            LinearLayout.LayoutParams(
-                0,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                1f
-            )
+        header.addView(
+            label("PAYALERT AI", 27f, Color.WHITE, true)
         )
-
-        val version = label("VERSION 1.0", 10f, Color.WHITE, true)
-        version.background = rounded(
-            Color.argb(45, 255, 255, 255), 30
-        )
-        version.setPadding(dp(12), dp(7), dp(12), dp(7))
-
-        brandRow.addView(version)
-        header.addView(brandRow)
 
         header.addView(
-            label(
-                "SMART UPI PAYMENT ASSISTANT",
-                11f,
-                Color.rgb(190, 210, 245),
-                true
-            ).apply {
-                setPadding(0, dp(7), 0, 0)
-            }
+            label("VERSION 1.0", 11f, Color.WHITE, true)
         )
 
         header.addView(
             label(
-                "Your Money.\nYour Alerts.",
-                28f,
-                Color.WHITE,
-                true
-            ).apply {
-                setPadding(0, dp(24), 0, dp(8))
-            }
-        )
-
-        header.addView(
-            label(
-                "Track your payments in one place.",
-                13f,
-                Color.rgb(215, 225, 245)
+                "SMART PAYMENT MONITORING",
+                12f,
+                Color.WHITE
             )
         )
 
         content.addView(header)
 
-        // DASHBOARD ACTIONS
-
-        content.addView(sectionTitle("Dashboard Actions"))
+        content.addView(sectionTitle(tr("dashboard")))
 
         val actionRow = horizontalRow()
 
-        val refreshAppButton = actionButton(
-            "↻ REFRESH APP",
+        val refreshButton = actionButton(
+            "↻ " + tr("refresh") + " APP",
             blue
         )
 
-        refreshAppButton.setOnClickListener {
+        refreshButton.setOnClickListener {
             recreate()
-
-            Toast.makeText(
-                this,
-                "App refreshed",
-                Toast.LENGTH_SHORT
-            ).show()
         }
 
         val settingsButton = actionButton(
-            "⚙ SETTINGS",
+            "⚙ " + tr("settings"),
             navy
         )
 
@@ -301,56 +228,45 @@ private fun tr(key: String): String {
             createSettingsScreen()
         }
 
-        addWeightedCard(actionRow, refreshAppButton)
+        addWeightedCard(actionRow, refreshButton)
         addWeightedCard(actionRow, settingsButton)
 
         content.addView(actionRow)
-        // REPORTS & ANALYTICS BUTTON
 
-val reportsButton = actionButton(
-    "📊 REPORTS & ANALYTICS",
-    Color.rgb(20, 145, 115)
-)
+        val reportButton = actionButton(
+            "📊 " + tr("reports"),
+            green
+        )
 
-reportsButton.setOnClickListener {
-    createReportsScreen()
-}
+        reportButton.setOnClickListener {
+            createReportsScreen()
+        }
 
-content.addView(reportsButton)
-
-        // MONITORING STATUS
+        content.addView(
+            reportButton,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(45)
+            ).apply {
+                setMargins(0, dp(12), 0, dp(5))
+            }
+        )
 
         content.addView(sectionTitle("Monitoring Status"))
 
         val statusCard = card()
-        val statusRow = horizontalRow()
-
-        statusRow.addView(
-            label("●", 22f, green, true)
-        )
 
         statusText = label(
             "Checking notification access...",
             14f,
-            darkText,
+            green,
             true
         )
 
-        statusText.setPadding(dp(10), 0, 0, 0)
-
-        statusRow.addView(
-            statusText,
-            LinearLayout.LayoutParams(
-                0,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                1f
-            )
-        )
-
-        statusCard.addView(statusRow)
+        statusCard.addView(statusText)
 
         val accessButton = actionButton(
-            "ENABLE / CHECK NOTIFICATION ACCESS",
+            "OPEN NOTIFICATION ACCESS",
             blue
         )
 
@@ -363,94 +279,53 @@ content.addView(reportsButton)
         statusCard.addView(accessButton)
         content.addView(statusCard)
 
-        // PAYMENT OVERVIEW
+        content.addView(sectionTitle(tr("total_payments")))
 
-        content.addView(sectionTitle("Payment Overview"))
+        totalText = label("₹0.00", 27f, navy, true)
 
-        val totalCard = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(22), dp(22), dp(22), dp(22))
-            background = gradient(
-                Color.rgb(30, 75, 165),
-                Color.rgb(65, 115, 230),
-                22
-            )
-            elevation = dp(4).toFloat()
-        }
-
-        totalCard.addView(
-            label(
-                "TOTAL PAYMENT VOLUME",
-                12f,
-                Color.rgb(220, 232, 255),
-                true
-            )
-        )
-
-        totalText = label("₹0.00", 34f, Color.WHITE, true)
-        totalText.setPadding(0, dp(10), 0, dp(8))
-
+        val totalCard = card()
         totalCard.addView(totalText)
-
-        totalCard.addView(
-            label(
-                "Combined incoming and outgoing payments",
-                11f,
-                Color.rgb(220, 232, 255)
-            )
-        )
-
         content.addView(totalCard)
 
-        // RECEIVED AND SENT
-
-        val statsRow = horizontalRow()
+        val receivedRow = horizontalRow()
 
         val receivedCard = smallCard()
         receivedCard.addView(
-            label("↓ MONEY RECEIVED", 11f, mutedText, true)
+            label(tr("money_received"), 12f, mutedText, true)
         )
 
-        receivedText = label("₹0.00", 22f, green, true)
-        receivedText.setPadding(0, dp(10), 0, 0)
+        receivedText = label("₹0.00", 19f, green, true)
         receivedCard.addView(receivedText)
 
         val sentCard = smallCard()
         sentCard.addView(
-            label("↑ MONEY SENT", 11f, mutedText, true)
+            label(tr("money_sent"), 12f, mutedText, true)
         )
 
-        sentText = label("₹0.00", 22f, red, true)
-        sentText.setPadding(0, dp(10), 0, 0)
+        sentText = label("₹0.00", 19f, red, true)
         sentCard.addView(sentText)
 
-        addWeightedCard(statsRow, receivedCard)
-        addWeightedCard(statsRow, sentCard)
+        addWeightedCard(receivedRow, receivedCard)
+        addWeightedCard(receivedRow, sentCard)
 
-        content.addView(statsRow)
-
-        // TODAY'S ACTIVITY
-
-        content.addView(sectionTitle("Today's Activity"))
+        content.addView(receivedRow)
 
         val todayRow = horizontalRow()
 
         val todayReceivedCard = smallCard()
         todayReceivedCard.addView(
-            label("TODAY RECEIVED", 10f, mutedText, true)
+            label("Today's Received", 12f, mutedText, true)
         )
 
-        todayReceivedText = label("₹0.00", 19f, green, true)
-        todayReceivedText.setPadding(0, dp(9), 0, 0)
+        todayReceivedText = label("₹0.00", 18f, green, true)
         todayReceivedCard.addView(todayReceivedText)
 
         val todaySentCard = smallCard()
         todaySentCard.addView(
-            label("TODAY SENT", 10f, mutedText, true)
+            label("Today's Sent", 12f, mutedText, true)
         )
 
-        todaySentText = label("₹0.00", 19f, red, true)
-        todaySentText.setPadding(0, dp(9), 0, 0)
+        todaySentText = label("₹0.00", 18f, red, true)
         todaySentCard.addView(todaySentText)
 
         addWeightedCard(todayRow, todayReceivedCard)
@@ -458,122 +333,86 @@ content.addView(reportsButton)
 
         content.addView(todayRow)
 
-        // TRANSACTION COUNT
-
         val countCard = card()
-        val countRow = horizontalRow()
 
-        countRow.addView(
-            label("TOTAL TRANSACTIONS", 12f, mutedText, true),
-            LinearLayout.LayoutParams(
-                0,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                1f
-            )
+        countCard.addView(
+            label("Total Transactions", 13f, mutedText, true)
         )
 
-        countText = label("0", 23f, blue, true)
+        countText = label("0", 22f, blue, true)
+        countCard.addView(countText)
 
-        countRow.addView(countText)
-        countCard.addView(countRow)
         content.addView(countCard)
 
-        // RECENT TRANSACTIONS
+        content.addView(sectionTitle(tr("recent_transactions")))
 
-        content.addView(sectionTitle("Recent Transactions"))
+        val historyCard = card()
 
-        val historyHeader = horizontalRow()
-
-        historyHeader.addView(
-            label("Your latest payment activity", 12f, mutedText),
-            LinearLayout.LayoutParams(
-                0,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                1f
-            )
+        val historyRefresh = actionButton(
+            "↻ " + tr("refresh"),
+            blue
         )
 
-        val refreshButton = actionButton("↻ REFRESH", blue)
-
-        refreshButton.setOnClickListener {
+        historyRefresh.setOnClickListener {
             updateDashboard()
-
-            Toast.makeText(
-                this,
-                "Payment History Updated",
-                Toast.LENGTH_SHORT
-            ).show()
         }
 
-        historyHeader.addView(refreshButton)
-        content.addView(historyHeader)
+        historyCard.addView(historyRefresh)
 
         historyLayout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
         }
 
-        content.addView(historyLayout)
-
-        // CLEAR HISTORY
+        historyCard.addView(historyLayout)
+        content.addView(historyCard)
 
         val clearButton = actionButton(
             "CLEAR PAYMENT HISTORY",
-            Color.rgb(190, 55, 65)
+            red
         )
 
         clearButton.setOnClickListener {
-
             AlertDialog.Builder(this)
-                .setTitle("Clear Payment History")
+                .setTitle("Clear Payment History?")
                 .setMessage(
-                    "Are you sure you want to delete all saved payment records?"
+                    "This will permanently delete locally stored payment records."
                 )
-                .setPositiveButton("Delete") { _, _ ->
-
-                    prefs.edit()
-                        .remove("payments")
-                        .apply()
-
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Clear") { _, _ ->
+                    prefs.edit().remove("payments").apply()
                     updateDashboard()
-
                     Toast.makeText(
                         this,
                         "Payment history cleared",
                         Toast.LENGTH_SHORT
                     ).show()
                 }
-                .setNegativeButton("Cancel", null)
                 .show()
         }
 
-        content.addView(clearButton)
-
-        // FOOTER
-
-        val footer = label(
-            "PAYALERT AI",
-            14f,
-            navy,
-            true
+        content.addView(
+            clearButton,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(45)
+            ).apply {
+                setMargins(0, dp(12), 0, dp(12))
+            }
         )
 
-        footer.gravity = Gravity.CENTER
-        footer.setPadding(0, dp(25), 0, dp(5))
-
-        content.addView(footer)
-
-        val footerSubtitle = label(
-            "SMART PAYMENT MONITORING",
-            10f,
-            mutedText,
-            true
+        content.addView(
+            label(
+                "PAYALERT AI • SMART PAYMENT MONITORING",
+                11f,
+                mutedText,
+                true
+            ).apply {
+                gravity = Gravity.CENTER
+                setPadding(0, dp(15), 0, dp(10))
+            }
         )
-
-        footerSubtitle.gravity = Gravity.CENTER
-        content.addView(footerSubtitle)
 
         scroll.addView(content)
-
         root.addView(
             scroll,
             LinearLayout.LayoutParams(
@@ -587,344 +426,69 @@ content.addView(reportsButton)
         updateDashboard()
     }
 
-    // ==============================
-    // SETTINGS SCREEN
-    // ==============================
-
-    private fun createSettingsScreen() {
-
-        showingSettings = true
-
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(pageBackground)
-            setPadding(dp(18), dp(18), dp(18), dp(25))
-        }
-
-        val header = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(22), dp(25), dp(22), dp(25))
-            background = gradient(navy, Color.rgb(35, 75, 145), 22)
-        }
-
-        header.addView(
-            label("PAYALERT AI", 24f, Color.WHITE, true)
-        )
-
-        header.addView(
-            label(
-                "Application Settings",
-                13f,
-                Color.rgb(215, 225, 245)
-            ).apply {
-                setPadding(0, dp(8), 0, 0)
-            }
-        )
-
-        root.addView(header)
-
-        root.addView(sectionTitle("Smart Payment Alerts"))
-
-        val soundCard = card()
-
-        soundCard.addView(
-            label(
-                "Incoming Payment Sound",
-                16f,
-                darkText,
-                true
-            )
-        )
-
-        soundCard.addView(
-            label(
-                "Play an alert when money is received.",
-                12f,
-                mutedText
-            ).apply {
-                setPadding(0, dp(5), 0, dp(12))
-            }
-        )
-
-        val incomingSwitch = Switch(this).apply {
-            text = "Incoming Sound"
-            textSize = 14f
-            setTextColor(darkText)
-            isChecked = prefs.getBoolean(
-                "incoming_sound_enabled",
-                true
-            )
-        }
-
-        incomingSwitch.setOnCheckedChangeListener { _, checked ->
-            prefs.edit()
-                .putBoolean("incoming_sound_enabled", checked)
-                .apply()
-        }
-
-        soundCard.addView(incomingSwitch)
-
-        val divider = View(this).apply {
-            setBackgroundColor(Color.rgb(225, 230, 240))
-        }
-
-        val dividerParams = LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            dp(1)
-        )
-
-        dividerParams.setMargins(0, dp(15), 0, dp(15))
-        soundCard.addView(divider, dividerParams)
-
-        soundCard.addView(
-            label(
-                "Outgoing Payment Sound",
-                16f,
-                darkText,
-                true
-            )
-        )
-
-        soundCard.addView(
-            label(
-                "Play an alert when money is sent.",
-                12f,
-                mutedText
-            ).apply {
-                setPadding(0, dp(5), 0, dp(12))
-            }
-        )
-
-        val outgoingSwitch = Switch(this).apply {
-            text = "Outgoing Sound"
-            textSize = 14f
-            setTextColor(darkText)
-            isChecked = prefs.getBoolean(
-                "outgoing_sound_enabled",
-                true
-            )
-        }
-
-        outgoingSwitch.setOnCheckedChangeListener { _, checked ->
-            prefs.edit()
-                .putBoolean("outgoing_sound_enabled", checked)
-                .apply()
-        }
-
-        soundCard.addView(outgoingSwitch)
-
-        root.addView(soundCard)
-        // ==============================
-// APP LANGUAGE SELECTOR
-// ==============================
-
-root.addView(sectionTitle("App Language"))
-
-val languageCard = card()
-
-languageCard.addView(
-    label(
-        "Choose Your Preferred Language",
-        15f,
-        darkText,
-        true
-    )
-)
-
-val languages = arrayOf(
-    "English",
-    "हिंदी",
-    "मराठी",
-    "ગુજરાતી",
-    "বাংলা",
-    "தமிழ்",
-    "తెలుగు",
-    "ಕನ್ನಡ",
-    "മലയാളം",
-    "ਪੰਜਾਬੀ",
-    "اردو",
-    "ଓଡ଼ିଆ"
-)
-
-val languageCodes = arrayOf(
-    "en", "hi", "mr", "gu", "bn", "ta",
-    "te", "kn", "ml", "pa", "ur", "or"
-)
-
-val savedLanguage = prefs.getString(
-    "app_language",
-    "en"
-) ?: "en"
-
-val languageSpinner = Spinner(this)
-
-languageSpinner.adapter = ArrayAdapter(
-    this,
-    android.R.layout.simple_spinner_dropdown_item,
-    languages
-)
-
-val selectedIndex = languageCodes.indexOf(savedLanguage)
-    .coerceAtLeast(0)
-
-languageSpinner.setSelection(selectedIndex)
-
-languageCard.addView(languageSpinner)
-
-languageSpinner.onItemSelectedListener =
-    object : android.widget.AdapterView.OnItemSelectedListener {
-
-        override fun onItemSelected(
-            parent: android.widget.AdapterView<*>?,
-            view: View?,
-            position: Int,
-            id: Long
-        ) {
-            prefs.edit()
-                .putString(
-                    "app_language",
-                    languageCodes[position]
-                )
-                .apply()
-        }
-
-        override fun onNothingSelected(
-            parent: android.widget.AdapterView<*>?
-        ) {}
-    }
-
-root.addView(languageCard)
-
-        root.addView(sectionTitle("Monitoring"))
-
-        val monitoringCard = card()
-
-        monitoringCard.addView(
-            label(
-                "Payment monitoring uses Android Notification Access.",
-                13f,
-                darkText
-            )
-        )
-
-        val accessButton = actionButton(
-            "OPEN NOTIFICATION ACCESS",
-            blue
-        )
-
-        accessButton.setOnClickListener {
-            startActivity(
-                Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
-            )
-        }
-
-        monitoringCard.addView(accessButton)
-        root.addView(monitoringCard)
-
-        root.addView(sectionTitle("App Information"))
-
-        val infoCard = card()
-
-        infoCard.addView(
-            label(
-                "PayAlert AI Version 1.0",
-                14f,
-                darkText,
-                true
-            )
-        )
-
-        infoCard.addView(
-            label(
-                "Your payment records and sound preferences are stored locally on this device.",
-                12f,
-                mutedText
-            ).apply {
-                setPadding(0, dp(7), 0, 0)
-            }
-        )
-
-        root.addView(infoCard)
-
-        val backButton = actionButton(
-            "← BACK TO DASHBOARD",
-            navy
-        )
-
-        backButton.setOnClickListener {
-            createDashboard()
-        }
-
-        root.addView(backButton)
-
-        setContentView(root)
-    }
-
-    // ==============================
-    // DASHBOARD DATA
-    // ==============================
-
     private fun updateDashboard() {
 
         if (!::historyLayout.isInitialized) return
 
-        val enabled = Settings.Secure.getString(
-            contentResolver,
-            "enabled_notification_listeners"
-        )?.contains(packageName) == true
+        val enabledListeners =
+            Settings.Secure.getString(
+                contentResolver,
+                "enabled_notification_listeners"
+            )
 
-        statusText.text = if (enabled) {
-            "PAYMENT MONITORING ACTIVE"
+        val monitoringActive =
+            enabledListeners?.contains(packageName) == true
+
+        statusText.text = if (monitoringActive) {
+            tr("payment_monitoring")
         } else {
             "NOTIFICATION ACCESS REQUIRED"
         }
 
         statusText.setTextColor(
-            if (enabled) green else red
+            if (monitoringActive) green else red
         )
 
-        val payments = JSONArray(
-            prefs.getString("payments", "[]") ?: "[]"
-        )
+        val payments = try {
+            JSONArray(
+                prefs.getString("payments", "[]") ?: "[]"
+            )
+        } catch (_: Exception) {
+            JSONArray()
+        }
 
         var total = 0.0
         var received = 0.0
         var sent = 0.0
         var todayReceived = 0.0
         var todaySent = 0.0
-        var count = 0
 
         val today = SimpleDateFormat(
             "dd-MM-yyyy",
             Locale.getDefault()
         ).format(Date())
 
-        historyLayout.removeAllViews()
-
         for (i in 0 until payments.length()) {
 
             val item = payments.optJSONObject(i) ?: continue
 
-            val amount = item.optString("amount", "0")
+            val amount = item.optString("amount")
                 .replace(",", "")
+                .replace("₹", "")
                 .toDoubleOrNull() ?: 0.0
 
             val type = item.optString("type")
             val date = item.optString("date")
 
             total += amount
-            count++
 
             if (type == "INCOMING") {
-
                 received += amount
 
                 if (date.startsWith(today)) {
                     todayReceived += amount
                 }
-
             } else if (type == "OUTGOING") {
-
                 sent += amount
 
                 if (date.startsWith(today)) {
@@ -936,41 +500,36 @@ root.addView(languageCard)
         totalText.text = currency(total)
         receivedText.text = currency(received)
         sentText.text = currency(sent)
-
         todayReceivedText.text = currency(todayReceived)
         todaySentText.text = currency(todaySent)
+        countText.text = payments.length().toString()
 
-        countText.text = count.toString()
+        historyLayout.removeAllViews()
 
         if (payments.length() == 0) {
 
             val emptyCard = card()
 
-            val emptyTitle = label(
-                "No Transactions Yet",
-                17f,
-                darkText,
-                true
+            emptyCard.addView(
+                label(
+                    "No Transactions Yet",
+                    16f,
+                    darkText,
+                    true
+                )
             )
 
-            emptyTitle.gravity = Gravity.CENTER
-
-            val emptyMessage = label(
-                "Your detected payment transactions will appear here.",
-                12f,
-                mutedText
+            emptyCard.addView(
+                label(
+                    "Your payment notifications will appear here.",
+                    12f,
+                    mutedText
+                )
             )
-
-            emptyMessage.gravity = Gravity.CENTER
-            emptyMessage.setPadding(0, dp(9), 0, 0)
-
-            emptyCard.addView(emptyTitle)
-            emptyCard.addView(emptyMessage)
 
             historyLayout.addView(emptyCard)
+            return
         }
-
-        // TRANSACTION LIST
 
         for (i in payments.length() - 1 downTo 0) {
 
@@ -978,37 +537,23 @@ root.addView(languageCard)
 
             val type = item.optString("type")
             val app = item.optString("app", "Payment App")
-            val amount = item.optString("amount", "0")
-            val date = item.optString("date", "")
-            val reference = item.optString("reference", "")
+            val amount = item.optString("amount")
+            val date = item.optString("date")
+            val reference = item.optString("reference")
 
             val incoming = type == "INCOMING"
 
             val transactionCard = card()
             val row = horizontalRow()
 
-            val icon = TextView(this).apply {
-                text = if (incoming) "↓" else "↑"
-                textSize = 25f
-                gravity = Gravity.CENTER
-                setTypeface(null, Typeface.BOLD)
-
-                setTextColor(if (incoming) green else red)
-
-                background = rounded(
-                    if (incoming) {
-                        Color.rgb(225, 248, 238)
-                    } else {
-                        Color.rgb(255, 232, 234)
-                    },
-                    50
-                )
-            }
-
-            row.addView(
-                icon,
-                LinearLayout.LayoutParams(dp(48), dp(48))
+            val icon = label(
+                if (incoming) "↓" else "↑",
+                25f,
+                if (incoming) green else red,
+                true
             )
+
+            row.addView(icon)
 
             val details = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
@@ -1016,25 +561,26 @@ root.addView(languageCard)
             }
 
             details.addView(
-                label(app, 15f, darkText, true)
+                label(app, 14f, darkText, true)
             )
 
             details.addView(
                 label(
-                    if (incoming) "Money Received" else "Money Sent",
-                    11f,
+                    if (incoming) tr("money_received")
+                    else tr("money_sent"),
+                    12f,
                     mutedText
                 )
             )
 
             details.addView(
-                label(date, 10f, mutedText)
+                label(date, 11f, mutedText)
             )
 
             if (reference.isNotBlank()) {
                 details.addView(
                     label(
-                        "Reference: $reference",
+                        "Ref: $reference",
                         10f,
                         mutedText
                     )
@@ -1050,407 +596,411 @@ root.addView(languageCard)
                 )
             )
 
-            val amountText = label(
-                (if (incoming) "+" else "-") + "₹" + amount,
-                15f,
-                if (incoming) green else red,
-                true
+            row.addView(
+                label(
+                    (if (incoming) "+" else "-") + "₹" + amount,
+                    15f,
+                    if (incoming) green else red,
+                    true
+                )
             )
-
-            row.addView(amountText)
 
             transactionCard.addView(row)
             historyLayout.addView(transactionCard)
         }
     }
 
-// ==============================
-// REPORTS & ANALYTICS
-// ==============================
+    private fun createSettingsScreen() {
 
-private fun createReportsScreen() {
+        showingSettings = true
 
-    showingSettings = true
-
-    val root = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-        setBackgroundColor(pageBackground)
-        setPadding(dp(18), dp(18), dp(18), dp(25))
-    }
-
-    val scroll = ScrollView(this)
-
-    val content = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-    }
-
-    val header = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-        setPadding(dp(22), dp(25), dp(22), dp(25))
-        background = gradient(navy, blue, 22)
-    }
-
-    header.addView(
-        label("PAYALERT AI", 24f, Color.WHITE, true)
-    )
-
-    header.addView(
-        label(
-            "Reports & Analytics",
-            16f,
-            Color.WHITE,
-            true
-        ).apply {
-            setPadding(0, dp(8), 0, 0)
-        }
-    )
-
-    content.addView(header)
-
-    val payments = JSONArray(
-        prefs.getString("payments", "[]") ?: "[]"
-    )
-
-    val dateFormat = SimpleDateFormat(
-        "dd-MM-yyyy hh:mm a",
-        Locale.getDefault()
-    )
-
-    val calendar = java.util.Calendar.getInstance()
-
-    val todayStart = java.util.Calendar.getInstance().apply {
-        set(
-            java.util.Calendar.HOUR_OF_DAY,
-            0
-        )
-        set(java.util.Calendar.MINUTE, 0)
-        set(java.util.Calendar.SECOND, 0)
-        set(java.util.Calendar.MILLISECOND, 0)
-    }.timeInMillis
-
-    val weekStart = java.util.Calendar.getInstance().apply {
-        firstDayOfWeek = java.util.Calendar.MONDAY
-        set(
-            java.util.Calendar.DAY_OF_WEEK,
-            java.util.Calendar.MONDAY
-        )
-        set(
-            java.util.Calendar.HOUR_OF_DAY,
-            0
-        )
-        set(java.util.Calendar.MINUTE, 0)
-        set(java.util.Calendar.SECOND, 0)
-        set(java.util.Calendar.MILLISECOND, 0)
-    }.timeInMillis
-
-    val monthStart = java.util.Calendar.getInstance().apply {
-        set(java.util.Calendar.DAY_OF_MONTH, 1)
-        set(java.util.Calendar.HOUR_OF_DAY, 0)
-        set(java.util.Calendar.MINUTE, 0)
-        set(java.util.Calendar.SECOND, 0)
-        set(java.util.Calendar.MILLISECOND, 0)
-    }.timeInMillis
-
-    var dailyReceived = 0.0
-    var dailySent = 0.0
-
-    var weeklyReceived = 0.0
-    var weeklySent = 0.0
-
-    var monthlyReceived = 0.0
-    var monthlySent = 0.0
-
-    var dailyCount = 0
-    var weeklyCount = 0
-    var monthlyCount = 0
-
-    for (i in 0 until payments.length()) {
-
-        val item = payments.optJSONObject(i) ?: continue
-
-        val amount = item.optString("amount", "0")
-            .replace(",", "")
-            .toDoubleOrNull() ?: continue
-
-        val type = item.optString("type")
-        val date = item.optString("date")
-
-        val transactionTime = try {
-            dateFormat.parse(date)?.time
-        } catch (_: Exception) {
-            null
-        } ?: continue
-
-        val incoming = type == "INCOMING"
-        val outgoing = type == "OUTGOING"
-
-        if (!incoming && !outgoing) continue
-
-        if (transactionTime >= todayStart) {
-
-            dailyCount++
-
-            if (incoming) dailyReceived += amount
-            if (outgoing) dailySent += amount
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(18), dp(18), dp(20))
+            setBackgroundColor(pageBackground)
         }
 
-        if (transactionTime >= weekStart) {
-
-            weeklyCount++
-
-            if (incoming) weeklyReceived += amount
-            if (outgoing) weeklySent += amount
-        }
-
-        if (transactionTime >= monthStart) {
-
-            monthlyCount++
-
-            if (incoming) monthlyReceived += amount
-            if (outgoing) monthlySent += amount
-        }
-    }
-
-    // TODAY REPORT
-
-    content.addView(sectionTitle("Daily Report"))
-
-    addReportCard(
-        content,
-        "Today's Received",
-        dailyReceived,
-        green
-    )
-
-    addReportCard(
-        content,
-        "Today's Sent",
-        dailySent,
-        red
-    )
-
-    content.addView(
-        reportCountCard("Today's Transactions", dailyCount)
-    )
-
-    // WEEKLY REPORT
-
-    content.addView(sectionTitle("Weekly Report"))
-
-    addReportCard(
-        content,
-        "This Week Received",
-        weeklyReceived,
-        green
-    )
-
-    addReportCard(
-        content,
-        "This Week Sent",
-        weeklySent,
-        red
-    )
-
-    content.addView(
-        reportCountCard("Weekly Transactions", weeklyCount)
-    )
-
-    // MONTHLY REPORT
-
-    content.addView(sectionTitle("Monthly Report"))
-
-    addReportCard(
-        content,
-        "This Month Received",
-        monthlyReceived,
-        green
-    )
-
-    addReportCard(
-        content,
-        "This Month Sent",
-        monthlySent,
-        red
-    )
-
-    content.addView(
-        reportCountCard("Monthly Transactions", monthlyCount)
-    )
-
-    // CREDIT / DEBIT SUMMARY
-
-    content.addView(sectionTitle("Credit vs Debit"))
-
-    val summaryCard = card()
-
-    summaryCard.addView(
-        label(
-            "Daily Payment Summary",
-            15f,
-            darkText,
-            true
-        )
-    )
-
-    val dailyTotal = dailyReceived + dailySent
-
-    val creditPercent = if (dailyTotal > 0) {
-        (dailyReceived / dailyTotal * 100).toInt()
-    } else 0
-
-    val debitPercent = if (dailyTotal > 0) {
-        (dailySent / dailyTotal * 100).toInt()
-    } else 0
-
-    summaryCard.addView(
-        label(
-            "Received: $creditPercent%",
-            13f,
-            green,
-            true
-        ).apply {
-            setPadding(0, dp(15), 0, dp(5))
-        }
-    )
-
-    summaryCard.addView(
-        label(
-            "Sent: $debitPercent%",
-            13f,
-            red,
-            true
-        )
-    )
-
-    content.addView(summaryCard)
-
-    // EMPTY DATA MESSAGE
-
-    if (payments.length() == 0) {
-
-        val emptyCard = card()
-
-        emptyCard.addView(
+        root.addView(
             label(
-                "No Reports Available Yet",
-                16f,
-                darkText,
+                "PAYALERT AI",
+                25f,
+                navy,
                 true
             )
         )
 
-        emptyCard.addView(
-            label(
-                "Reports will update automatically when payment transactions are detected.",
-                12f,
-                mutedText
+        root.addView(
+            sectionTitle(tr("settings"))
+        )
+
+        val soundCard = card()
+
+        soundCard.addView(
+            label("Smart Payment Alerts", 16f, darkText, true)
+        )
+
+        val incomingSwitch = Switch(this).apply {
+            text = tr("incoming_sound")
+            isChecked = prefs.getBoolean(
+                "incoming_sound_enabled",
+                true
+            )
+
+            setOnCheckedChangeListener { _, checked ->
+                prefs.edit()
+                    .putBoolean("incoming_sound_enabled", checked)
+                    .apply()
+            }
+        }
+
+        soundCard.addView(incomingSwitch)
+
+        val outgoingSwitch = Switch(this).apply {
+            text = tr("outgoing_sound")
+            isChecked = prefs.getBoolean(
+                "outgoing_sound_enabled",
+                true
+            )
+
+            setOnCheckedChangeListener { _, checked ->
+                prefs.edit()
+                    .putBoolean("outgoing_sound_enabled", checked)
+                    .apply()
+            }
+        }
+
+        soundCard.addView(outgoingSwitch)
+        root.addView(soundCard)
+
+        root.addView(sectionTitle("Language"))
+
+        val languageCard = card()
+
+        val languageSpinner = Spinner(this)
+
+        languageSpinner.adapter = ArrayAdapter(
+            this,
+            android.R.layout.simple_spinner_dropdown_item,
+            languageNames
+        )
+
+        val savedLanguage =
+            prefs.getString("app_language", "en") ?: "en"
+
+        val selectedIndex =
+            languageCodes.indexOf(savedLanguage).coerceAtLeast(0)
+
+        languageSpinner.setSelection(selectedIndex)
+
+        languageCard.addView(languageSpinner)
+
+        val applyButton = actionButton(
+            "APPLY LANGUAGE",
+            blue
+        )
+
+        applyButton.setOnClickListener {
+
+            val selectedPosition =
+                languageSpinner.selectedItemPosition
+
+            prefs.edit()
+                .putString(
+                    "app_language",
+                    languageCodes[selectedPosition]
+                )
+                .apply()
+
+            Toast.makeText(
+                this,
+                "Language updated",
+                Toast.LENGTH_SHORT
+            ).show()
+
+            createDashboard()
+        }
+
+        languageCard.addView(applyButton)
+        root.addView(languageCard)
+
+        val backButton = actionButton(
+            "← BACK TO DASHBOARD",
+            navy
+        )
+
+        backButton.setOnClickListener {
+            createDashboard()
+        }
+
+        root.addView(
+            backButton,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(48)
             ).apply {
-                setPadding(0, dp(8), 0, 0)
+                setMargins(0, dp(20), 0, 0)
             }
         )
 
-        content.addView(emptyCard)
+        setContentView(root)
     }
 
-    // BACK BUTTON
+    private fun createReportsScreen() {
 
-    val backButton = actionButton(
-        "← BACK TO DASHBOARD",
-        navy
-    )
+        showingSettings = true
 
-    backButton.setOnClickListener {
-        createDashboard()
-    }
-
-    content.addView(backButton)
-
-    scroll.addView(content)
-
-    root.addView(
-        scroll,
-        LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.MATCH_PARENT
-        )
-    )
-
-    setContentView(root)
-}
-
-
-// REPORT AMOUNT CARD
-
-private fun addReportCard(
-    parent: LinearLayout,
-    title: String,
-    amount: Double,
-    color: Int
-) {
-
-    val reportCard = card()
-
-    reportCard.addView(
-        label(title, 12f, mutedText, true)
-    )
-
-    reportCard.addView(
-        label(
-            currency(amount),
-            23f,
-            color,
-            true
-        ).apply {
-            setPadding(0, dp(8), 0, 0)
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(pageBackground)
         }
-    )
 
-    parent.addView(reportCard)
-}
+        val scroll = ScrollView(this)
 
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(17), dp(18), dp(17), dp(25))
+        }
 
-// REPORT TRANSACTION COUNT
-
-private fun reportCountCard(
-    title: String,
-    count: Int
-): LinearLayout {
-
-    val reportCard = card()
-
-    val row = horizontalRow()
-
-    row.addView(
-        label(
-            title,
-            13f,
-            mutedText,
-            true
-        ),
-        LinearLayout.LayoutParams(
-            0,
-            ViewGroup.LayoutParams.WRAP_CONTENT,
-            1f
+        content.addView(
+            label("PAYALERT AI", 24f, navy, true)
         )
-    )
 
-    row.addView(
-        label(
-            count.toString(),
-            22f,
-            blue,
-            true
+        content.addView(sectionTitle(tr("reports")))
+
+        val payments = try {
+            JSONArray(
+                prefs.getString("payments", "[]") ?: "[]"
+            )
+        } catch (_: Exception) {
+            JSONArray()
+        }
+
+        val formatter = SimpleDateFormat(
+            "dd-MM-yyyy hh:mm a",
+            Locale.getDefault()
         )
-    )
 
-    reportCard.addView(row)
+        val now = Calendar.getInstance()
 
-    return reportCard
-}
-    
-    // ==============================
-    // UI HELPERS
-    // ==============================
+        val todayStart = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+
+        val weekStart = Calendar.getInstance().apply {
+            set(Calendar.DAY_OF_WEEK, firstDayOfWeek)
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+
+        if (weekStart.after(now)) {
+            weekStart.add(Calendar.DAY_OF_MONTH, -7)
+        }
+
+        val monthStart = Calendar.getInstance().apply {
+            set(Calendar.DAY_OF_MONTH, 1)
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+
+        var dailyIn = 0.0
+        var dailyOut = 0.0
+        var weeklyIn = 0.0
+        var weeklyOut = 0.0
+        var monthlyIn = 0.0
+        var monthlyOut = 0.0
+
+        var dailyCount = 0
+        var weeklyCount = 0
+        var monthlyCount = 0
+
+        for (i in 0 until payments.length()) {
+
+            val item = payments.optJSONObject(i) ?: continue
+
+            val amount = item.optString("amount")
+                .replace(",", "")
+                .replace("₹", "")
+                .toDoubleOrNull() ?: 0.0
+
+            val type = item.optString("type")
+
+            val date = try {
+                formatter.parse(item.optString("date"))
+            } catch (_: Exception) {
+                null
+            } ?: continue
+
+            val time = date.time
+
+            val incoming = type == "INCOMING"
+
+            if (time >= todayStart.timeInMillis) {
+                dailyCount++
+
+                if (incoming) dailyIn += amount
+                else dailyOut += amount
+            }
+
+            if (time >= weekStart.timeInMillis) {
+                weeklyCount++
+
+                if (incoming) weeklyIn += amount
+                else weeklyOut += amount
+            }
+
+            if (time >= monthStart.timeInMillis) {
+                monthlyCount++
+
+                if (incoming) monthlyIn += amount
+                else monthlyOut += amount
+            }
+        }
+
+        content.addView(sectionTitle("Daily Report"))
+
+        addReportCard(
+            content,
+            tr("money_received"),
+            dailyIn,
+            green
+        )
+
+        addReportCard(
+            content,
+            tr("money_sent"),
+            dailyOut,
+            red
+        )
+
+        content.addView(
+            reportCountCard("Today's Transactions", dailyCount)
+        )
+
+        content.addView(sectionTitle("Weekly Report"))
+
+        addReportCard(
+            content,
+            "This Week Received",
+            weeklyIn,
+            green
+        )
+
+        addReportCard(
+            content,
+            "This Week Sent",
+            weeklyOut,
+            red
+        )
+
+        content.addView(
+            reportCountCard("Weekly Transactions", weeklyCount)
+        )
+
+        content.addView(sectionTitle("Monthly Report"))
+
+        addReportCard(
+            content,
+            "This Month Received",
+            monthlyIn,
+            green
+        )
+
+        addReportCard(
+            content,
+            "This Month Sent",
+            monthlyOut,
+            red
+        )
+
+        content.addView(
+            reportCountCard("Monthly Transactions", monthlyCount)
+        )
+
+        val backButton = actionButton(
+            "← BACK TO DASHBOARD",
+            navy
+        )
+
+        backButton.setOnClickListener {
+            createDashboard()
+        }
+
+        content.addView(
+            backButton,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(48)
+            ).apply {
+                setMargins(0, dp(20), 0, 0)
+            }
+        )
+
+        scroll.addView(content)
+
+        root.addView(
+            scroll,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        )
+
+        setContentView(root)
+    }
+
+    private fun addReportCard(
+        parent: LinearLayout,
+        title: String,
+        amount: Double,
+        color: Int
+    ) {
+
+        val reportCard = card()
+
+        reportCard.addView(
+            label(title, 13f, mutedText, true)
+        )
+
+        reportCard.addView(
+            label(currency(amount), 21f, color, true)
+        )
+
+        parent.addView(reportCard)
+    }
+
+    private fun reportCountCard(
+        title: String,
+        count: Int
+    ): LinearLayout {
+
+        val reportCard = card()
+
+        val row = horizontalRow()
+
+        row.addView(
+            label(title, 13f, mutedText, true),
+            LinearLayout.LayoutParams(
+                0,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                1f
+            )
+        )
+
+        row.addView(
+            label(count.toString(), 22f, blue, true)
+        )
+
+        reportCard.addView(row)
+
+        return reportCard
+    }
 
     private fun label(
         textValue: String,
@@ -1619,7 +1169,9 @@ private fun reportCountCard(
 
     private fun dp(value: Int): Int {
 
-        return (value * resources.displayMetrics.density).toInt()
+        return (
+            value * resources.displayMetrics.density
+        ).toInt()
     }
 
     @Deprecated("Deprecated in Android")
