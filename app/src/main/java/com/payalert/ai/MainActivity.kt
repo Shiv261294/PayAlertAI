@@ -896,12 +896,39 @@ private fun forgotPassword(
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+    super.onCreate(savedInstanceState)
 
-        window.statusBarColor = navy
-        window.navigationBarColor = navy
+    window.statusBarColor = navy
+    window.navigationBarColor = navy
 
-        createDashboard()
+    if (intent?.data != null) {
+        handleAuthCallback(intent.data!!)
+    } else {
+        loadAuthSession()
+
+        if (authAccessToken != null) {
+            refreshAuthSession { success ->
+                runOnUiThread {
+                    if (success) {
+                        createDashboard()
+                    } else {
+                        createDashboard()
+                    }
+                }
+            }
+        } else {
+            createAuthScreen()
+        }
+    }
+}
+
+    override fun onNewIntent(intent: Intent) {
+    super.onNewIntent(intent)
+    setIntent(intent)
+
+    intent.data?.let {
+        handleAuthCallback(it)
+    }
     }
 
     override fun onResume() {
@@ -910,6 +937,107 @@ private fun forgotPassword(
         if (!showingSettings) {
             updateDashboard()
         }
+    }
+
+    private fun handleAuthCallback(uri: Uri) {
+    val fragment = uri.fragment ?: ""
+    val params = Uri.parse("https://callback.local/?$fragment")
+
+    val error = params.getQueryParameter("error_description")
+        ?: params.getQueryParameter("error")
+
+    if (error != null) {
+        runOnUiThread {
+            Toast.makeText(
+                this,
+                "Verification failed: $error",
+                Toast.LENGTH_LONG
+            ).show()
+            createAuthScreen()
+        }
+        return
+    }
+
+    val accessToken = params.getQueryParameter("access_token")
+    val refreshToken = params.getQueryParameter("refresh_token")
+    val type = params.getQueryParameter("type")
+
+    if (accessToken.isNullOrBlank() || refreshToken.isNullOrBlank()) {
+        runOnUiThread {
+            Toast.makeText(
+                this,
+                "Invalid authentication link. Please try again.",
+                Toast.LENGTH_LONG
+            ).show()
+            createAuthScreen()
+        }
+        return
+    }
+
+    thread {
+        try {
+            val url = URL("$supabaseUrl/auth/v1/user")
+            val connection = url.openConnection() as HttpURLConnection
+
+            connection.requestMethod = "GET"
+            connection.setRequestProperty("apikey", supabaseAnonKey)
+            connection.setRequestProperty(
+                "Authorization",
+                "Bearer $accessToken"
+            )
+
+            val responseCode = connection.responseCode
+
+            if (responseCode in 200..299) {
+                val response = connection.inputStream
+                    .bufferedReader()
+                    .use { it.readText() }
+
+                val user = JSONObject(response)
+
+                authAccessToken = accessToken
+                authRefreshToken = refreshToken
+                authUserId = user.optString("id")
+                currentUsername = user.optJSONObject("user_metadata")
+                    ?.optString("username")
+
+                saveAuthSession()
+
+                runOnUiThread {
+                    if (type == "recovery") {
+                        createPasswordResetScreen()
+                    } else {
+                        Toast.makeText(
+                            this,
+                            "Email verified successfully!",
+                            Toast.LENGTH_LONG
+                        ).show()
+                        createDashboard()
+                    }
+                }
+            } else {
+                runOnUiThread {
+                    Toast.makeText(
+                        this,
+                        "Authentication verification failed.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                    createAuthScreen()
+                }
+            }
+
+            connection.disconnect()
+
+        } catch (e: Exception) {
+            runOnUiThread {
+                Toast.makeText(
+                    this,
+                    "Connection error. Please try again.",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        }
+    }
     }
 
     private fun createDashboard() {
