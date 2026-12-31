@@ -11,6 +11,7 @@ android {
         applicationId = "com.payalert.ai"
         minSdk = 23
         targetSdk = 35
+
         versionCode = 1
         versionName = "1.0"
     }
@@ -26,5 +27,9 @@ android {
 }
 
 dependencies {
+
     implementation("com.msg91.lib:sendotp:1.0.0")
+
+    // Secure APK FileProvider
+    implementation("androidx.core:core-ktx:1.15.0")
 }
