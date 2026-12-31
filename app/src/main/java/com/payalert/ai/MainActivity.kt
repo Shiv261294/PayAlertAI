@@ -2056,14 +2056,24 @@ fun loadPlans() {
             blue  
         )  
 
-        subscribeButton.setOnClickListener {  
+        subscribeButton.setOnClickListener {
 
-            android.widget.Toast.makeText(  
-                this@MainActivity,  
-                "$name selected. UPI payment setup is coming next.",  
-                android.widget.Toast.LENGTH_SHORT  
-            ).show()  
-        }  
+    if (price <= 0) {
+        android.widget.Toast.makeText(
+            this@MainActivity,
+            "Invalid subscription price",
+            android.widget.Toast.LENGTH_SHORT
+        ).show()
+        return@setOnClickListener
+    }
+
+    showPaymentForm(
+        planId,
+        name,
+        price,
+        if (yearlySelected) "yearly" else "monthly"
+    )
+}
 
         cardView.addView(subscribeButton)  
 
@@ -3006,5 +3016,281 @@ override fun onBackPressed() {
         super.onBackPressed()  
     }  
 }
+private fun showPaymentForm(
+    planId: String,
+    planName: String,
+    amount: Double,
+    billingPeriod: String
+) {
 
+    if (authAccessToken.isBlank()) {
+        android.widget.Toast.makeText(
+            this,
+            "Please login again",
+            android.widget.Toast.LENGTH_LONG
+        ).show()
+        return
+    }
+
+    val layout = android.widget.LinearLayout(this)
+    layout.orientation = android.widget.LinearLayout.VERTICAL
+    layout.setPadding(dp(20), dp(15), dp(20), dp(10))
+
+    val details = android.widget.TextView(this)
+    details.text =
+        "$planName\n" +
+        "${billingPeriod.uppercase()} PLAN\n" +
+        "Amount: ₹${amount.toLong()}"
+
+    details.textSize = 18f
+    details.setTextColor(android.graphics.Color.BLACK)
+
+    layout.addView(details)
+
+    val qrImage = android.widget.ImageView(this)
+
+    qrImage.layoutParams =
+        android.widget.LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            dp(230)
+        )
+
+    qrImage.scaleType =
+        android.widget.ImageView.ScaleType.FIT_CENTER
+
+    layout.addView(qrImage)
+
+    val upiText = android.widget.TextView(this)
+    upiText.text = "Loading UPI payment details..."
+    upiText.textSize = 15f
+
+    layout.addView(upiText)
+
+    val utrInput = android.widget.EditText(this)
+    utrInput.hint = "Enter UTR / Transaction ID"
+    utrInput.inputType = 2
+
+    layout.addView(utrInput)
+
+    val dialog = android.app.AlertDialog.Builder(this)
+        .setTitle("PayAlert AI - UPI Payment")
+        .setView(layout)
+        .setNegativeButton("CANCEL", null)
+        .setPositiveButton("SUBMIT PAYMENT", null)
+        .create()
+
+    dialog.setOnShowListener {
+
+        dialog.getButton(
+            android.app.AlertDialog.BUTTON_POSITIVE
+        ).setOnClickListener {
+
+            val utr = utrInput.text.toString().trim()
+
+            if (utr.length < 6) {
+                utrInput.error = "Enter valid UTR number"
+                return@setOnClickListener
+            }
+
+            dialog.getButton(
+                android.app.AlertDialog.BUTTON_POSITIVE
+            ).isEnabled = false
+
+            submitPaymentRequest(
+                planId,
+                billingPeriod,
+                utr,
+                dialog
+            )
+        }
+    }
+
+    dialog.show()
+
+    Thread {
+
+        var qrUrl = ""
+        var upiId = ""
+        var payeeName = ""
+
+        try {
+
+            val url = java.net.URL(
+                "$supabaseUrl/rest/v1/payalert_payment_settings?id=eq.1&select=upi_id,payee_name,qr_image_url"
+            )
+
+            val connection =
+                url.openConnection() as java.net.HttpURLConnection
+
+            connection.requestMethod = "GET"
+
+            connection.setRequestProperty(
+                "apikey",
+                supabaseAnonKey
+            )
+
+            connection.setRequestProperty(
+                "Authorization",
+                "Bearer $authAccessToken"
+            )
+
+            if (connection.responseCode in 200..299) {
+
+                val response = connection.inputStream
+                    .bufferedReader()
+                    .use { it.readText() }
+
+                val array = org.json.JSONArray(response)
+
+                if (array.length() > 0) {
+
+                    val settings = array.getJSONObject(0)
+
+                    qrUrl = settings.optString("qr_image_url")
+                    upiId = settings.optString("upi_id")
+                    payeeName = settings.optString("payee_name")
+                }
+            }
+
+            connection.disconnect()
+
+        } catch (e: Exception) {
+            android.util.Log.e("PayAlertAI", "QR loading error", e)
+        }
+
+        var bitmap: android.graphics.Bitmap? = null
+
+        try {
+
+            if (qrUrl.startsWith("https://")) {
+
+                val imageUrl = java.net.URL(qrUrl)
+
+                bitmap = imageUrl.openConnection()
+                    .getInputStream()
+                    .use {
+                        android.graphics.BitmapFactory.decodeStream(it)
+                    }
+            }
+
+        } catch (e: Exception) {
+            android.util.Log.e("PayAlertAI", "QR image error", e)
+        }
+
+        runOnUiThread {
+
+            if (bitmap != null) {
+                qrImage.setImageBitmap(bitmap)
+            }
+
+            upiText.text =
+                "Payee: $payeeName\nUPI ID: $upiId"
+        }
+
+    }.start()
+}
+
+
+private fun submitPaymentRequest(
+    planId: String,
+    billingPeriod: String,
+    utr: String,
+    dialog: android.app.AlertDialog
+) {
+
+    Thread {
+
+        var success = false
+        var errorMessage = ""
+
+        try {
+
+            val url = java.net.URL(
+                "$supabaseUrl/rest/v1/rpc/submit_payalert_payment_request"
+            )
+
+            val connection =
+                url.openConnection() as java.net.HttpURLConnection
+
+            connection.requestMethod = "POST"
+            connection.doOutput = true
+
+            connection.setRequestProperty(
+                "apikey",
+                supabaseAnonKey
+            )
+
+            connection.setRequestProperty(
+                "Authorization",
+                "Bearer $authAccessToken"
+            )
+
+            connection.setRequestProperty(
+                "Content-Type",
+                "application/json"
+            )
+
+            val body = org.json.JSONObject().apply {
+                put("p_plan_id", planId)
+                put("p_billing_period", billingPeriod)
+                put("p_utr", utr)
+            }
+
+            connection.outputStream.use {
+                it.write(body.toString().toByteArray(Charsets.UTF_8))
+            }
+
+            val responseCode = connection.responseCode
+
+            val responseStream =
+                if (responseCode in 200..299) {
+                    connection.inputStream
+                } else {
+                    connection.errorStream
+                }
+
+            errorMessage = responseStream?.bufferedReader()
+                ?.use { it.readText() } ?: ""
+
+            success = responseCode in 200..299
+
+            connection.disconnect()
+
+        } catch (e: Exception) {
+
+            errorMessage = e.message ?: "Network error"
+
+        }
+
+        runOnUiThread {
+
+            if (success) {
+
+                dialog.dismiss()
+
+                android.app.AlertDialog.Builder(this)
+                    .setTitle("Payment Request Submitted")
+                    .setMessage(
+                        "Your payment request has been submitted.\n\n" +
+                        "Admin verification is pending."
+                    )
+                    .setPositiveButton("OK", null)
+                    .show()
+
+            } else {
+
+                dialog.getButton(
+                    android.app.AlertDialog.BUTTON_POSITIVE
+                ).isEnabled = true
+
+                android.app.AlertDialog.Builder(this)
+                    .setTitle("Payment Submission Failed")
+                    .setMessage(errorMessage)
+                    .setPositiveButton("OK", null)
+                    .show()
+            }
+        }
+
+    }.start()
+}
 }
