@@ -3338,36 +3338,400 @@ private fun submitPaymentRequest(
 
 private fun createAdminPanel() {
 
-    val layout = android.widget.LinearLayout(this)
-    layout.orientation = android.widget.LinearLayout.VERTICAL
-    layout.setPadding(dp(20), dp(20), dp(20), dp(20))
+    val container = android.widget.LinearLayout(this)
+    container.orientation = android.widget.LinearLayout.VERTICAL
+    container.setPadding(dp(12), dp(10), dp(12), dp(10))
 
-    val title = android.widget.TextView(this)
-    title.text = "🛡 PAYALERT AI ADMIN PANEL"
-    title.textSize = 21f
-    title.setTextColor(android.graphics.Color.BLACK)
+    val scrollView = android.widget.ScrollView(this)
+    scrollView.addView(container)
 
-    layout.addView(title)
+    val dialog = android.app.AlertDialog.Builder(this)
+        .setTitle("PAYALERT AI - ADMIN PANEL")
+        .setView(scrollView)
+        .setNegativeButton("CLOSE", null)
+        .create()
 
-    val pendingButton = android.widget.Button(this)
-    pendingButton.text = "PENDING PAYMENTS"
+    dialog.show()
 
-    layout.addView(pendingButton)
-
-    pendingButton.setOnClickListener {
-
-        android.widget.Toast.makeText(
-            this,
-            "Loading pending payments...",
-            android.widget.Toast.LENGTH_SHORT
-        ).show()
-    }
-
-    android.app.AlertDialog.Builder(this)
-        .setTitle("Admin Dashboard")
-        .setView(layout)
-        .setPositiveButton("CLOSE", null)
-        .show()
+    loadAdminPendingPayments(container)
 }
 
+
+private fun loadAdminPendingPayments(
+    container: android.widget.LinearLayout
+) {
+
+    container.removeAllViews()
+
+    val loading = android.widget.TextView(this)
+    loading.text = "Loading pending payments..."
+    loading.textSize = 17f
+
+    container.addView(loading)
+
+    Thread {
+
+        var success = false
+        var responseText = ""
+
+        try {
+
+            val url = java.net.URL(
+                "$supabaseUrl/rest/v1/rpc/get_payalert_pending_payments"
+            )
+
+            val connection =
+                url.openConnection() as java.net.HttpURLConnection
+
+            connection.requestMethod = "POST"
+            connection.doOutput = true
+
+            connection.setRequestProperty(
+                "apikey",
+                supabaseAnonKey
+            )
+
+            connection.setRequestProperty(
+                "Authorization",
+                "Bearer ${authAccessToken.orEmpty()}"
+            )
+
+            connection.setRequestProperty(
+                "Content-Type",
+                "application/json"
+            )
+
+            connection.outputStream.use {
+                it.write("{}".toByteArray())
+            }
+
+            val code = connection.responseCode
+
+            val stream =
+                if (code in 200..299) {
+                    connection.inputStream
+                } else {
+                    connection.errorStream
+                }
+
+            responseText = stream?.bufferedReader()
+                ?.use { it.readText() } ?: ""
+
+            success = code in 200..299
+
+            connection.disconnect()
+
+        } catch (e: Exception) {
+
+            responseText = e.message ?: "Network error"
+        }
+
+        runOnUiThread {
+
+            container.removeAllViews()
+
+            if (!success) {
+
+                val error = android.widget.TextView(this)
+
+                error.text = "Unable to load payments:\n$responseText"
+                error.textSize = 15f
+                error.setTextColor(android.graphics.Color.RED)
+
+                container.addView(error)
+                return@runOnUiThread
+            }
+
+            try {
+
+                val payments = org.json.JSONArray(responseText)
+
+                if (payments.length() == 0) {
+
+                    val empty = android.widget.TextView(this)
+
+                    empty.text = "No Pending Payments Found."
+                    empty.textSize = 18f
+
+                    container.addView(empty)
+                    return@runOnUiThread
+                }
+
+                for (i in 0 until payments.length()) {
+
+                    val payment = payments.getJSONObject(i)
+
+                    val requestId =
+                        payment.optString("request_id")
+
+                    val email =
+                        payment.optString("customer_email")
+
+                    val plan =
+                        payment.optString("plan_name")
+
+                    val period =
+                        payment.optString("billing_period")
+
+                    val amount =
+                        payment.optDouble("amount", 0.0)
+
+                    val utr =
+                        payment.optString("utr")
+
+                    val date =
+                        payment.optString("requested_at")
+
+                    val card = android.widget.LinearLayout(this)
+
+                    card.orientation =
+                        android.widget.LinearLayout.VERTICAL
+
+                    card.setPadding(
+                        dp(12),
+                        dp(12),
+                        dp(12),
+                        dp(12)
+                    )
+
+                    val details = android.widget.TextView(this)
+
+                    details.text =
+                        "CUSTOMER: $email\n\n" +
+                        "PLAN: $plan\n" +
+                        "BILLING: ${period.uppercase()}\n" +
+                        "AMOUNT: ₹${amount.toLong()}\n" +
+                        "UTR: $utr\n" +
+                        "DATE: $date"
+
+                    details.textSize = 15f
+                    details.setTextColor(
+                        android.graphics.Color.BLACK
+                    )
+
+                    card.addView(details)
+
+                    val buttons = android.widget.LinearLayout(this)
+
+                    buttons.orientation =
+                        android.widget.LinearLayout.HORIZONTAL
+
+                    val approveButton =
+                        android.widget.Button(this)
+
+                    approveButton.text = "APPROVE"
+
+                    val rejectButton =
+                        android.widget.Button(this)
+
+                    rejectButton.text = "REJECT"
+
+                    buttons.addView(
+                        approveButton,
+                        android.widget.LinearLayout.LayoutParams(
+                            0,
+                            ViewGroup.LayoutParams.WRAP_CONTENT,
+                            1f
+                        )
+                    )
+
+                    buttons.addView(
+                        rejectButton,
+                        android.widget.LinearLayout.LayoutParams(
+                            0,
+                            ViewGroup.LayoutParams.WRAP_CONTENT,
+                            1f
+                        )
+                    )
+
+                    card.addView(buttons)
+
+                    container.addView(card)
+
+                    approveButton.setOnClickListener {
+
+                        android.app.AlertDialog.Builder(this)
+                            .setTitle("Approve Payment?")
+                            .setMessage(
+                                "Verify the actual transaction before approval.\n\n" +
+                                "Customer: $email\n" +
+                                "Amount: ₹${amount.toLong()}"
+                            )
+                            .setNegativeButton("CANCEL", null)
+                            .setPositiveButton("APPROVE") { _, _ ->
+
+                                processAdminPayment(
+                                    "approve_payalert_payment",
+                                    requestId,
+                                    "Payment verified by admin",
+                                    container
+                                )
+                            }
+                            .show()
+                    }
+
+                    rejectButton.setOnClickListener {
+
+                        val reasonInput =
+                            android.widget.EditText(this)
+
+                        reasonInput.hint = "Enter rejection reason"
+
+                        android.app.AlertDialog.Builder(this)
+                            .setTitle("Reject Payment")
+                            .setView(reasonInput)
+                            .setNegativeButton("CANCEL", null)
+                            .setPositiveButton("REJECT") { _, _ ->
+
+                                val reason =
+                                    reasonInput.text.toString().trim()
+
+                                if (reason.length < 3) {
+
+                                    android.widget.Toast.makeText(
+                                        this,
+                                        "Enter rejection reason",
+                                        android.widget.Toast.LENGTH_SHORT
+                                    ).show()
+
+                                } else {
+
+                                    processAdminPayment(
+                                        "reject_payalert_payment",
+                                        requestId,
+                                        reason,
+                                        container
+                                    )
+                                }
+                            }
+                            .show()
+                    }
+
+                    val divider =
+                        android.view.View(this)
+
+                    divider.layoutParams =
+                        android.widget.LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            dp(1)
+                        )
+
+                    divider.setBackgroundColor(
+                        android.graphics.Color.LTGRAY
+                    )
+
+                    container.addView(divider)
+                }
+
+            } catch (e: Exception) {
+
+                val error = android.widget.TextView(this)
+
+                error.text = "Payment data error: ${e.message}"
+                error.setTextColor(android.graphics.Color.RED)
+
+                container.addView(error)
+            }
+        }
+
+    }.start()
+}
+
+
+private fun processAdminPayment(
+    functionName: String,
+    requestId: String,
+    adminNote: String,
+    container: android.widget.LinearLayout
+) {
+
+    Thread {
+
+        var success = false
+        var responseText = ""
+
+        try {
+
+            val url = java.net.URL(
+                "$supabaseUrl/rest/v1/rpc/$functionName"
+            )
+
+            val connection =
+                url.openConnection() as java.net.HttpURLConnection
+
+            connection.requestMethod = "POST"
+            connection.doOutput = true
+
+            connection.setRequestProperty(
+                "apikey",
+                supabaseAnonKey
+            )
+
+            connection.setRequestProperty(
+                "Authorization",
+                "Bearer ${authAccessToken.orEmpty()}"
+            )
+
+            connection.setRequestProperty(
+                "Content-Type",
+                "application/json"
+            )
+
+            val body = org.json.JSONObject().apply {
+                put("p_request_id", requestId)
+                put("p_admin_note", adminNote)
+            }
+
+            connection.outputStream.use {
+                it.write(body.toString().toByteArray())
+            }
+
+            val code = connection.responseCode
+
+            val stream =
+                if (code in 200..299) {
+                    connection.inputStream
+                } else {
+                    connection.errorStream
+                }
+
+            responseText = stream?.bufferedReader()
+                ?.use { it.readText() } ?: ""
+
+            success = code in 200..299
+
+            connection.disconnect()
+
+        } catch (e: Exception) {
+
+            responseText = e.message ?: "Network error"
+        }
+
+        runOnUiThread {
+
+            if (success) {
+
+                android.widget.Toast.makeText(
+                    this,
+                    if (functionName == "approve_payalert_payment")
+                        "Payment Approved. Subscription Activated!"
+                    else
+                        "Payment Rejected Successfully",
+                    android.widget.Toast.LENGTH_LONG
+                ).show()
+
+                loadAdminPendingPayments(container)
+
+            } else {
+
+                android.app.AlertDialog.Builder(this)
+                    .setTitle("Payment Action Failed")
+                    .setMessage(responseText)
+                    .setPositiveButton("OK", null)
+                    .show()
+            }
+        }
+
+    }.start()
+}
 }
