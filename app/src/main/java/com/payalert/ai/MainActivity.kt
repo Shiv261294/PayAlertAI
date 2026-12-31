@@ -958,7 +958,11 @@ private fun fetchSubscriptionPlans(
 
             } else {
 
-                errorMessage = "Supabase HTTP Error: $responseCode"
+                val errorBody = connection.errorStream
+    ?.bufferedReader()
+    ?.use { it.readText() }
+
+errorMessage = "HTTP $responseCode: ${errorBody ?: "Unknown error"}"
             }
 
         } catch (e: Exception) {
