@@ -1654,7 +1654,7 @@ private fun createDashboard() {
 
     content.addView(actionRow)  
 
-// ADMIN PANEL ACCESS CHECK
+// PAYALERT ADMIN ACCESS CHECK
 
 Thread {
 
@@ -1663,13 +1663,14 @@ Thread {
     try {
 
         val url = java.net.URL(
-            "$supabaseUrl/rest/v1/admin_users?user_id=eq.${authUserId.orEmpty()}&is_admin=eq.true&select=user_id"
+            "$supabaseUrl/rest/v1/rpc/is_payalert_admin"
         )
 
         val connection =
             url.openConnection() as java.net.HttpURLConnection
 
-        connection.requestMethod = "GET"
+        connection.requestMethod = "POST"
+        connection.doOutput = true
 
         connection.setRequestProperty(
             "apikey",
@@ -1681,15 +1682,22 @@ Thread {
             "Bearer ${authAccessToken.orEmpty()}"
         )
 
+        connection.setRequestProperty(
+            "Content-Type",
+            "application/json"
+        )
+
+        connection.outputStream.use {
+            it.write("{}".toByteArray())
+        }
+
         if (connection.responseCode in 200..299) {
 
             val response = connection.inputStream
                 .bufferedReader()
                 .use { it.readText() }
 
-            val result = org.json.JSONArray(response)
-
-            adminAccess = result.length() > 0
+            adminAccess = response.trim() == "true"
         }
 
         connection.disconnect()
@@ -1698,7 +1706,7 @@ Thread {
 
         android.util.Log.e(
             "PayAlertAI",
-            "Admin access check failed",
+            "Admin verification failed",
             e
         )
     }
@@ -1721,41 +1729,6 @@ Thread {
     }
 
 }.start()
-    
-    val logoutButton = actionButton(
-    "LOGOUT",
-    red
-)
-
-logoutButton.setOnClickListener {
-
-    AlertDialog.Builder(this)
-        .setTitle("PayAlert AI")
-        .setMessage("Are you sure you want to logout?")
-        .setNegativeButton("Cancel", null)
-        .setPositiveButton("Logout") { _, _ ->
-
-            clearAuthSession()
-            createAuthScreen()
-
-            Toast.makeText(
-                this,
-                "Logout successful",
-                Toast.LENGTH_SHORT
-            ).show()
-        }
-        .show()
-}
-
-content.addView(
-    logoutButton,
-    LinearLayout.LayoutParams(
-        ViewGroup.LayoutParams.MATCH_PARENT,
-        dp(45)
-    ).apply {
-        setMargins(0, dp(10), 0, dp(5))
-    }
-)
     // Subscription Button
 
 val subscriptionButton = actionButton(
