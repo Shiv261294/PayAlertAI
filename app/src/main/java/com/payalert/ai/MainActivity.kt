@@ -2768,76 +2768,60 @@ content.addView(
     sectionTitle(tr("settings"))  
 )  
 
-// SMART PAYMENT ALERT SETTINGS  
-content.addView(  
-    sectionTitle("Smart Payment Alerts")  
-)  
+// SMART PAYMENT ALERT SETTINGS
+content.addView(
+sectionTitle("Smart Payment Alerts")
+)
 
-val soundCard = card()  
+val soundCard = card()
 
-soundCard.addView(  
-    label(  
-        "Incoming Payment Sound",  
-        15f,  
-        darkText,  
-        true  
-    )  
-)  
+// INCOMING PAYMENT SOUND
+val incomingSwitch = Switch(this).apply {
 
-val incomingSwitch = Switch(this).apply {  
+text = tr("incoming_sound")
 
-    text = tr("incoming_sound")  
+isChecked = prefs.getBoolean(
+    "incoming_sound_enabled",
+    true
+)
 
-    isChecked = prefs.getBoolean(  
-        "incoming_sound_enabled",  
-        true  
-    )  
+setOnCheckedChangeListener { _, checked ->
+    prefs.edit()
+        .putBoolean(
+            "incoming_sound_enabled",
+            checked
+        )
+        .apply()
+}
 
-    setOnCheckedChangeListener { _, checked ->  
+}
 
-        prefs.edit()  
-            .putBoolean(  
-                "incoming_sound_enabled",  
-                checked  
-            )  
-            .apply()  
-    }  
-}  
+soundCard.addView(incomingSwitch)
 
-soundCard.addView(incomingSwitch)  
+// OUTGOING PAYMENT SOUND
+val outgoingSwitch = Switch(this).apply {
 
-soundCard.addView(  
-    label(  
-        "Outgoing Payment Sound",  
-        15f,  
-        darkText,  
-        true  
-    )  
-)  
+text = tr("outgoing_sound")
 
-val outgoingSwitch = Switch(this).apply {  
+isChecked = prefs.getBoolean(
+    "outgoing_sound_enabled",
+    true
+)
 
-    text = tr("outgoing_sound")  
+setOnCheckedChangeListener { _, checked ->
+    prefs.edit()
+        .putBoolean(
+            "outgoing_sound_enabled",
+            checked
+        )
+        .apply()
+}
 
-    isChecked = prefs.getBoolean(  
-        "outgoing_sound_enabled",  
-        true  
-    )  
+}
 
-    setOnCheckedChangeListener { _, checked ->  
+soundCard.addView(outgoingSwitch)
 
-        prefs.edit()  
-            .putBoolean(  
-                "outgoing_sound_enabled",  
-                checked  
-            )  
-            .apply()  
-    }  
-}  
-
-soundCard.addView(outgoingSwitch)  
-
-content.addView(soundCard)  
+content.addView(soundCard)
 
 // LANGUAGE SETTINGS  
 content.addView(  
