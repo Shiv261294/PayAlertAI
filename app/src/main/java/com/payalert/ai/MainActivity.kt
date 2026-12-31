@@ -901,32 +901,36 @@ private fun tr(key: String): String {
     return translations[key]?.getOrNull(index) ?: key  
 }  
 
-override fun onCreate(savedInstanceState: Bundle?) {  
-super.onCreate(savedInstanceState)  
+override fun onCreate(savedInstanceState: Bundle?) {
+    super.onCreate(savedInstanceState)
 
-window.statusBarColor = navy  
-window.navigationBarColor = navy  
+    window.statusBarColor = navy
+    window.navigationBarColor = navy
 
-if (intent?.data != null) {  
-    handleAuthCallback(intent.data!!)  
-} else {  
-    loadAuthSession()  
+    if (intent?.data != null) {
+        handleAuthCallback(intent.data!!)
+        return
+    }
 
-    if (authAccessToken != null) {  
-        refreshAuthSession { success ->  
-            runOnUiThread {  
-                if (success) {  
-                    createDashboard()  
-                } else {  
-                    createDashboard()  
-                }  
-            }  
-        }  
-    } else {  
-        createAuthScreen()  
-    }  
-}
+    val sessionExists = loadAuthSession()
 
+    if (sessionExists) {
+        refreshAuthSession { success, message ->
+            if (success) {
+                createDashboard()
+            } else {
+                createAuthScreen()
+
+                Toast.makeText(
+                    this,
+                    message,
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        }
+    } else {
+        createAuthScreen()
+    }
 }
 
 override fun onNewIntent(intent: Intent) {  
@@ -938,13 +942,17 @@ intent.data?.let {
 }  
 }  
 
-override fun onResume() {  
-    super.onResume()  
+override fun onResume() {
+    super.onResume()
 
-    if (!showingSettings) {  
-        updateDashboard()  
-    }  
-}  
+    if (
+        authAccessToken != null &&
+        !showingSettings &&
+        ::historyLayout.isInitialized
+    ) {
+        updateDashboard()
+    }
+}
 
 private fun handleAuthCallback(uri: Uri) {  
 val fragment = uri.fragment ?: ""  
@@ -1047,6 +1055,537 @@ thread {
 }  
 }  
 
+// =====================================
+// PAYALERT AI AUTHENTICATION SCREEN
+// =====================================
+
+private var authScreenMode = "LOGIN"
+
+private fun createAuthScreen() {
+
+    showingSettings = true
+
+    val root = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER
+        setPadding(dp(22), dp(20), dp(22), dp(20))
+        setBackgroundColor(pageBackground)
+    }
+
+    val scroll = ScrollView(this)
+
+    val content = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER_HORIZONTAL
+    }
+
+    content.addView(
+        label("PAYALERT AI", 30f, navy, true).apply {
+            gravity = Gravity.CENTER
+        }
+    )
+
+    content.addView(
+        label(
+            "SMART PAYMENT MONITORING",
+            12f,
+            mutedText,
+            true
+        ).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(5), 0, dp(25))
+        }
+    )
+
+    val loginButton = actionButton("LOGIN", blue)
+    val signupButton = actionButton("CREATE ACCOUNT", green)
+
+    content.addView(loginButton)
+    content.addView(signupButton)
+
+    loginButton.setOnClickListener {
+        authScreenMode = "LOGIN"
+        createLoginForm()
+    }
+
+    signupButton.setOnClickListener {
+        authScreenMode = "SIGNUP"
+        createSignupForm()
+    }
+
+    content.addView(
+        label(
+            "Secure account access with Username and Password",
+            12f,
+            mutedText
+        ).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(20), 0, 0)
+        }
+    )
+
+    scroll.addView(content)
+    root.addView(scroll)
+
+    setContentView(root)
+}
+
+
+// =====================================
+// LOGIN FORM
+// =====================================
+
+private fun createLoginForm() {
+
+    showingSettings = true
+
+    val root = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(22), dp(30), dp(22), dp(20))
+        setBackgroundColor(pageBackground)
+    }
+
+    val scroll = ScrollView(this)
+
+    val content = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+    }
+
+    content.addView(
+        label("WELCOME BACK", 26f, navy, true)
+    )
+
+    content.addView(
+        label("Login to your PayAlert AI account", 13f, mutedText)
+    )
+
+    val username = EditText(this).apply {
+        hint = "Username"
+        singleLine = true
+    }
+
+    val password = EditText(this).apply {
+        hint = "Password"
+        singleLine = true
+        inputType = 129
+    }
+
+    content.addView(username)
+    content.addView(password)
+
+    val login = actionButton("LOGIN", blue)
+
+    login.setOnClickListener {
+
+        val user = username.text.toString().trim()
+        val pass = password.text.toString()
+
+        if (!user.matches(Regex("^[A-Za-z0-9_]{3,20}$"))) {
+            username.error = "Enter a valid username"
+            return@setOnClickListener
+        }
+
+        if (pass.isBlank()) {
+            password.error = "Enter password"
+            return@setOnClickListener
+        }
+
+        login.isEnabled = false
+        login.text = "PLEASE WAIT..."
+
+        loginWithUsername(user, pass) { success, message ->
+
+            login.isEnabled = true
+            login.text = "LOGIN"
+
+            if (success) {
+                Toast.makeText(
+                    this,
+                    message,
+                    Toast.LENGTH_SHORT
+                ).show()
+
+                createDashboard()
+            } else {
+                Toast.makeText(
+                    this,
+                    message,
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        }
+    }
+
+    content.addView(login)
+
+    val forgot = actionButton("FORGOT PASSWORD?", navy)
+
+    forgot.setOnClickListener {
+        createForgotPasswordScreen()
+    }
+
+    content.addView(forgot)
+
+    val back = actionButton("← BACK", navy)
+
+    back.setOnClickListener {
+        createAuthScreen()
+    }
+
+    content.addView(back)
+
+    scroll.addView(content)
+    root.addView(scroll)
+
+    setContentView(root)
+}
+
+
+// =====================================
+// SIGNUP FORM
+// =====================================
+
+private fun createSignupForm() {
+
+    showingSettings = true
+
+    val root = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(22), dp(25), dp(22), dp(20))
+        setBackgroundColor(pageBackground)
+    }
+
+    val scroll = ScrollView(this)
+
+    val content = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+    }
+
+    content.addView(
+        label("CREATE ACCOUNT", 25f, navy, true)
+    )
+
+    val username = EditText(this).apply {
+        hint = "Choose Username"
+        singleLine = true
+    }
+
+    val email = EditText(this).apply {
+        hint = "Email Address"
+        inputType = 33
+        singleLine = true
+    }
+
+    val password = EditText(this).apply {
+        hint = "Password (minimum 8 characters)"
+        inputType = 129
+        singleLine = true
+    }
+
+    val confirmPassword = EditText(this).apply {
+        hint = "Confirm Password"
+        inputType = 129
+        singleLine = true
+    }
+
+    content.addView(username)
+    content.addView(email)
+    content.addView(password)
+    content.addView(confirmPassword)
+
+    val signup = actionButton("CREATE ACCOUNT", green)
+
+    signup.setOnClickListener {
+
+        val user = username.text.toString().trim()
+        val mail = email.text.toString().trim()
+        val pass = password.text.toString()
+        val confirm = confirmPassword.text.toString()
+
+        if (!user.matches(Regex("^[A-Za-z0-9_]{3,20}$"))) {
+            username.error = "3-20 letters, numbers or underscore"
+            return@setOnClickListener
+        }
+
+        if (!android.util.Patterns.EMAIL_ADDRESS
+                .matcher(mail).matches()) {
+            email.error = "Enter valid email"
+            return@setOnClickListener
+        }
+
+        if (pass.length < 8) {
+            password.error = "Minimum 8 characters required"
+            return@setOnClickListener
+        }
+
+        if (pass != confirm) {
+            confirmPassword.error = "Passwords do not match"
+            return@setOnClickListener
+        }
+
+        signup.isEnabled = false
+        signup.text = "PLEASE WAIT..."
+
+        signupWithUsername(user, mail, pass) { success, message ->
+
+            signup.isEnabled = true
+            signup.text = "CREATE ACCOUNT"
+
+            Toast.makeText(
+                this,
+                message,
+                Toast.LENGTH_LONG
+            ).show()
+
+            if (success) {
+                createLoginForm()
+            }
+        }
+    }
+
+    content.addView(signup)
+
+    val back = actionButton("← BACK TO LOGIN", navy)
+
+    back.setOnClickListener {
+        createLoginForm()
+    }
+
+    content.addView(back)
+
+    scroll.addView(content)
+    root.addView(scroll)
+
+    setContentView(root)
+}
+
+
+// =====================================
+// FORGOT PASSWORD SCREEN
+// =====================================
+
+private fun createForgotPasswordScreen() {
+
+    showingSettings = true
+
+    val root = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(22), dp(30), dp(22), dp(20))
+        setBackgroundColor(pageBackground)
+    }
+
+    val content = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+    }
+
+    content.addView(
+        label("FORGOT PASSWORD", 25f, navy, true)
+    )
+
+    content.addView(
+        label(
+            "Enter your registered username. Password reset instructions will be sent to your registered email.",
+            14f,
+            mutedText
+        )
+    )
+
+    val username = EditText(this).apply {
+        hint = "Registered Username"
+        singleLine = true
+    }
+
+    content.addView(username)
+
+    val submit = actionButton("SEND RESET EMAIL", blue)
+
+    submit.setOnClickListener {
+
+        val user = username.text.toString().trim()
+
+        if (!user.matches(Regex("^[A-Za-z0-9_]{3,20}$"))) {
+            username.error = "Enter valid username"
+            return@setOnClickListener
+        }
+
+        submit.isEnabled = false
+        submit.text = "PLEASE WAIT..."
+
+        forgotPassword(user) { success, message ->
+
+            submit.isEnabled = true
+            submit.text = "SEND RESET EMAIL"
+
+            Toast.makeText(
+                this,
+                message,
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+
+    content.addView(submit)
+
+    val back = actionButton("← BACK TO LOGIN", navy)
+
+    back.setOnClickListener {
+        createLoginForm()
+    }
+
+    content.addView(back)
+
+    root.addView(content)
+    setContentView(root)
+}
+
+
+// =====================================
+// NEW PASSWORD SCREEN
+// =====================================
+
+private fun createPasswordResetScreen() {
+
+    showingSettings = true
+
+    val root = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(22), dp(30), dp(22), dp(20))
+        setBackgroundColor(pageBackground)
+    }
+
+    val content = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+    }
+
+    content.addView(
+        label("SET NEW PASSWORD", 25f, navy, true)
+    )
+
+    val password = EditText(this).apply {
+        hint = "New Password"
+        inputType = 129
+        singleLine = true
+    }
+
+    val confirm = EditText(this).apply {
+        hint = "Confirm New Password"
+        inputType = 129
+        singleLine = true
+    }
+
+    content.addView(password)
+    content.addView(confirm)
+
+    val update = actionButton("UPDATE PASSWORD", green)
+
+    update.setOnClickListener {
+
+        val pass = password.text.toString()
+        val confirmPass = confirm.text.toString()
+
+        if (pass.length < 8) {
+            password.error = "Minimum 8 characters required"
+            return@setOnClickListener
+        }
+
+        if (pass != confirmPass) {
+            confirm.error = "Passwords do not match"
+            return@setOnClickListener
+        }
+
+        update.isEnabled = false
+        update.text = "UPDATING..."
+
+        thread {
+            var connection: HttpURLConnection? = null
+
+            try {
+                val url = URL("$supabaseUrl/auth/v1/user")
+
+                connection = url.openConnection()
+                    as HttpURLConnection
+
+                connection.requestMethod = "PUT"
+                connection.connectTimeout = 15000
+                connection.readTimeout = 15000
+                connection.doOutput = true
+
+                connection.setRequestProperty(
+                    "Content-Type",
+                    "application/json"
+                )
+
+                connection.setRequestProperty(
+                    "apikey",
+                    supabaseAnonKey
+                )
+
+                connection.setRequestProperty(
+                    "Authorization",
+                    "Bearer ${authAccessToken ?: ""}"
+                )
+
+                val body = JSONObject().apply {
+                    put("password", pass)
+                }
+
+                OutputStreamWriter(connection.outputStream).use {
+                    it.write(body.toString())
+                }
+
+                val code = connection.responseCode
+
+                runOnUiThread {
+
+                    update.isEnabled = true
+                    update.text = "UPDATE PASSWORD"
+
+                    if (code in 200..299) {
+
+                        clearAuthSession()
+
+                        Toast.makeText(
+                            this,
+                            "Password updated successfully. Please login.",
+                            Toast.LENGTH_LONG
+                        ).show()
+
+                        createLoginForm()
+
+                    } else {
+                        Toast.makeText(
+                            this,
+                            "Password update failed. Please request a new reset link.",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                }
+
+            } catch (e: Exception) {
+
+                runOnUiThread {
+                    update.isEnabled = true
+                    update.text = "UPDATE PASSWORD"
+
+                    Toast.makeText(
+                        this,
+                        "Network error. Please try again.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+
+            } finally {
+                connection?.disconnect()
+            }
+        }
+    }
+
+    content.addView(update)
+
+    root.addView(content)
+    setContentView(root)
+}
+
 private fun createDashboard() {  
 
     showingSettings = false  
@@ -1114,6 +1653,40 @@ private fun createDashboard() {
     addWeightedCard(actionRow, settingsButton)  
 
     content.addView(actionRow)  
+    val logoutButton = actionButton(
+    "LOGOUT",
+    red
+)
+
+logoutButton.setOnClickListener {
+
+    AlertDialog.Builder(this)
+        .setTitle("PayAlert AI")
+        .setMessage("Are you sure you want to logout?")
+        .setNegativeButton("Cancel", null)
+        .setPositiveButton("Logout") { _, _ ->
+
+            clearAuthSession()
+            createAuthScreen()
+
+            Toast.makeText(
+                this,
+                "Logout successful",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+        .show()
+}
+
+content.addView(
+    logoutButton,
+    LinearLayout.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT,
+        dp(45)
+    ).apply {
+        setMargins(0, dp(10), 0, dp(5))
+    }
+)
     // Subscription Button
 
 val subscriptionButton = actionButton(
