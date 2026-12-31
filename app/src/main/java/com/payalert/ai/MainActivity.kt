@@ -1649,6 +1649,17 @@ private fun createDashboard() {
         createSettingsScreen()  
     }  
 
+    // ONLINE UPDATE BUTTON
+
+val updateButton = actionButton(
+    "UPDATE",
+    android.graphics.Color.parseColor("#16A34A")
+)
+
+updateButton.setOnClickListener {
+    checkForAppUpdate()
+}
+
     addWeightedCard(actionRow, refreshButton)  
     addWeightedCard(actionRow, settingsButton)  
 
