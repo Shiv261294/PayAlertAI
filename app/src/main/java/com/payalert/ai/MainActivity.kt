@@ -2458,10 +2458,13 @@ private fun loadSubscriptionNotification(
     "unknown"
 )
 
-            val billing = subscription.optString(
-                "billing_period",
-                ""
-            )
+            val billing = when (
+    subscription.optString("billing_period", "").lowercase()
+) {
+    "monthly" -> "Monthly"
+    "yearly" -> "Yearly"
+    else -> "N/A"
+}
 
             val rawExpiry = subscription.optString(
     "expires_at",
