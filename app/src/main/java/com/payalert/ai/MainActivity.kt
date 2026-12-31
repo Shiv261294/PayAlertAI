@@ -3362,4 +3362,39 @@ private fun submitPaymentRequest(
 
     }.start()
 }
+
+private fun createAdminPanel() {
+
+    val layout = android.widget.LinearLayout(this)
+    layout.orientation = android.widget.LinearLayout.VERTICAL
+    layout.setPadding(dp(20), dp(20), dp(20), dp(20))
+
+    val title = android.widget.TextView(this)
+    title.text = "🛡 PAYALERT AI ADMIN PANEL"
+    title.textSize = 21f
+    title.setTextColor(android.graphics.Color.BLACK)
+
+    layout.addView(title)
+
+    val pendingButton = android.widget.Button(this)
+    pendingButton.text = "PENDING PAYMENTS"
+
+    layout.addView(pendingButton)
+
+    pendingButton.setOnClickListener {
+
+        android.widget.Toast.makeText(
+            this,
+            "Loading pending payments...",
+            android.widget.Toast.LENGTH_SHORT
+        ).show()
+    }
+
+    android.app.AlertDialog.Builder(this)
+        .setTitle("Admin Dashboard")
+        .setView(layout)
+        .setPositiveButton("CLOSE", null)
+        .show()
+}
+
 }
