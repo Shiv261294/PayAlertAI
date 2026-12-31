@@ -197,6 +197,124 @@ private fun clearAuthSession() {
     currentUsername = null
 }
 
+// =====================================
+// AUTOMATIC AUTH TOKEN REFRESH
+// =====================================
+
+private fun refreshAuthSession(
+    callback: (Boolean, String) -> Unit
+) {
+    val refreshToken = authRefreshToken
+
+    if (refreshToken.isNullOrBlank()) {
+        callback(false, "Please login again.")
+        return
+    }
+
+    thread {
+        var connection: HttpURLConnection? = null
+
+        try {
+            val url = URL(
+                "$supabaseUrl/auth/v1/token?grant_type=refresh_token"
+            )
+
+            connection = url.openConnection() as HttpURLConnection
+
+            connection.requestMethod = "POST"
+            connection.connectTimeout = 15000
+            connection.readTimeout = 15000
+            connection.doOutput = true
+
+            connection.setRequestProperty(
+                "Content-Type",
+                "application/json"
+            )
+
+            connection.setRequestProperty(
+                "apikey",
+                supabaseAnonKey
+            )
+
+            val request = JSONObject().apply {
+                put("refresh_token", refreshToken)
+            }
+
+            OutputStreamWriter(connection.outputStream).use {
+                it.write(request.toString())
+                it.flush()
+            }
+
+            val responseCode = connection.responseCode
+
+            val stream =
+                if (responseCode in 200..299) {
+                    connection.inputStream
+                } else {
+                    connection.errorStream
+                }
+
+            val responseText = stream?.bufferedReader()?.use {
+                it.readText()
+            } ?: ""
+
+            val response = JSONObject(
+                if (responseText.isBlank()) "{}"
+                else responseText
+            )
+
+            if (responseCode in 200..299) {
+
+                val newAccessToken =
+                    response.optString("access_token")
+
+                val newRefreshToken =
+                    response.optString("refresh_token")
+
+                if (
+                    newAccessToken.isBlank() ||
+                    newRefreshToken.isBlank()
+                ) {
+                    runOnUiThread {
+                        callback(false, "Invalid session response.")
+                    }
+                    return@thread
+                }
+
+                authAccessToken = newAccessToken
+                authRefreshToken = newRefreshToken
+
+                val user = response.optJSONObject("user")
+
+                if (user != null) {
+                    authUserId = user.optString("id", authUserId)
+                }
+
+                saveAuthSession()
+
+                runOnUiThread {
+                    callback(true, "Session refreshed successfully.")
+                }
+
+            } else {
+                clearAuthSession()
+
+                runOnUiThread {
+                    callback(false, "Session expired. Please login again.")
+                }
+            }
+
+        } catch (e: Exception) {
+            runOnUiThread {
+                callback(false, "Network error. Please try again.")
+            }
+
+        } finally {
+            connection?.disconnect()
+        }
+    }
+}
+
     // =====================================
 // PAYALERT AI AUTHENTICATION API
 // =====================================
