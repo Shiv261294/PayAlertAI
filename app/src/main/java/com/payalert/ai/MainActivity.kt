@@ -33,6 +33,11 @@ import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
+import java.io.File
+import java.io.FileOutputStream
+import android.os.Environment
+import android.content.pm.PackageManager
+import androidx.core.content.FileProvider
 class MainActivity : Activity() {
 // PayAlert AI Authentication
 
