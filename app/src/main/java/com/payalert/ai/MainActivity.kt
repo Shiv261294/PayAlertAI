@@ -3023,7 +3023,7 @@ private fun showPaymentForm(
     billingPeriod: String
 ) {
 
-    if (authAccessToken.isBlank()) {
+    if (authAccessToken.isNullOrBlank()) {
         android.widget.Toast.makeText(
             this,
             "Please login again",
