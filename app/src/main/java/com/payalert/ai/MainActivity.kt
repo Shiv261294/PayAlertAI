@@ -25,7 +25,14 @@ import java.io.BufferedReader
 import java.io.InputStreamReader
 import org.json.JSONObject
 import kotlin.concurrent.thread
-
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
 class MainActivity : Activity() {
     // PayAlert AI Authentication
 
@@ -39,6 +46,156 @@ private var authAccessToken: String? = null
 private var authRefreshToken: String? = null
 private var authUserId: String? = null
 private var currentUsername: String? = null
+
+    // =====================================
+// SECURE AUTH SESSION STORAGE
+// =====================================
+
+private val authKeyAlias = "PayAlertAI_Auth_Key"
+
+private fun getAuthSecretKey(): SecretKey {
+    val keyStore = KeyStore.getInstance("AndroidKeyStore")
+    keyStore.load(null)
+
+    val existingKey = keyStore.getKey(authKeyAlias, null)
+
+    if (existingKey != null) {
+        return existingKey as SecretKey
+    }
+
+    val keyGenerator = KeyGenerator.getInstance(
+        KeyProperties.KEY_ALGORITHM_AES,
+        "AndroidKeyStore"
+    )
+
+    val keySpec = KeyGenParameterSpec.Builder(
+        authKeyAlias,
+        KeyProperties.PURPOSE_ENCRYPT or
+            KeyProperties.PURPOSE_DECRYPT
+    )
+        .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+        .setEncryptionPaddings(
+            KeyProperties.ENCRYPTION_PADDING_NONE
+        )
+        .setKeySize(256)
+        .setRandomizedEncryptionRequired(true)
+        .build()
+
+    keyGenerator.init(keySpec)
+
+    return keyGenerator.generateKey()
+}
+
+
+private fun saveAuthSession() {
+    try {
+        val session = JSONObject().apply {
+            put("access_token", authAccessToken)
+            put("refresh_token", authRefreshToken)
+            put("user_id", authUserId)
+            put("username", currentUsername)
+        }
+
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+
+        cipher.init(
+            Cipher.ENCRYPT_MODE,
+            getAuthSecretKey()
+        )
+
+        val encrypted = cipher.doFinal(
+            session.toString().toByteArray(Charsets.UTF_8)
+        )
+
+        val prefs = getSharedPreferences(
+            "PayAlertAI",
+            MODE_PRIVATE
+        )
+
+        prefs.edit()
+            .putString(
+                "auth_session_data",
+                Base64.encodeToString(encrypted, Base64.NO_WRAP)
+            )
+            .putString(
+                "auth_session_iv",
+                Base64.encodeToString(
+                    cipher.iv,
+                    Base64.NO_WRAP
+                )
+            )
+            .apply()
+
+    } catch (e: Exception) {
+        e.printStackTrace()
+    }
+}
+
+
+private fun loadAuthSession(): Boolean {
+    return try {
+        val prefs = getSharedPreferences(
+            "PayAlertAI",
+            MODE_PRIVATE
+        )
+
+        val encryptedText = prefs.getString(
+            "auth_session_data",
+            null
+        ) ?: return false
+
+        val ivText = prefs.getString(
+            "auth_session_iv",
+            null
+        ) ?: return false
+
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+
+        cipher.init(
+            Cipher.DECRYPT_MODE,
+            getAuthSecretKey(),
+            GCMParameterSpec(
+                128,
+                Base64.decode(ivText, Base64.NO_WRAP)
+            )
+        )
+
+        val decrypted = cipher.doFinal(
+            Base64.decode(encryptedText, Base64.NO_WRAP)
+        )
+
+        val session = JSONObject(
+            String(decrypted, Charsets.UTF_8)
+        )
+
+        authAccessToken = session.optString("access_token")
+        authRefreshToken = session.optString("refresh_token")
+        authUserId = session.optString("user_id")
+        currentUsername = session.optString("username")
+
+        !authAccessToken.isNullOrBlank() &&
+            !authRefreshToken.isNullOrBlank()
+
+    } catch (e: Exception) {
+        false
+    }
+}
+
+
+private fun clearAuthSession() {
+    getSharedPreferences(
+        "PayAlertAI",
+        MODE_PRIVATE
+    ).edit()
+        .remove("auth_session_data")
+        .remove("auth_session_iv")
+        .apply()
+
+    authAccessToken = null
+    authRefreshToken = null
+    authUserId = null
+    currentUsername = null
+}
 
     // =====================================
 // PAYALERT AI AUTHENTICATION API
@@ -173,7 +330,7 @@ private fun loginWithUsername(
         authRefreshToken = session.optString("refresh_token")
         authUserId = response.optString("user_id")
         currentUsername = response.optString("username", username)
-
+saveAuthSession()
         callback(
             true,
             "Login successful"
@@ -218,6 +375,7 @@ private fun signupWithUsername(
             authRefreshToken = session.optString("refresh_token")
             authUserId = response.optString("user_id")
             currentUsername = username.trim()
+            saveAuthSession()
         }
 
         callback(
