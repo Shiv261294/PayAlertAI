@@ -1392,7 +1392,7 @@ private fun createForgotPasswordScreen() {
 
     val username = EditText(this).apply {
         hint = "Registered Username"
-        singleLine = true
+        setSingleLine(true)
     }
 
     content.addView(username)
