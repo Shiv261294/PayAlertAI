@@ -1670,6 +1670,18 @@ updateButton.setOnClickListener {
 
     content.addView(actionRow)  
     loadSubscriptionNotification(content)
+    // TEMPORARY UPDATE CHECK FUNCTION
+
+private fun checkForAppUpdate() {
+
+    AlertDialog.Builder(this)
+        .setTitle("PayAlert AI Update")
+        .setMessage(
+            "Online Update System is being configured."
+        )
+        .setPositiveButton("OK", null)
+        .show()
+}
 
 // PAYALERT ADMIN ACCESS CHECK
 
