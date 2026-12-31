@@ -1161,12 +1161,12 @@ private fun createLoginForm() {
 
     val username = EditText(this).apply {
         hint = "Username"
-        singleLine = true
+        setSingleLine(true)
     }
 
     val password = EditText(this).apply {
         hint = "Password"
-        singleLine = true
+        setSingleLine(true)
         inputType = 129
     }
 
@@ -1267,25 +1267,25 @@ private fun createSignupForm() {
 
     val username = EditText(this).apply {
         hint = "Choose Username"
-        singleLine = true
+        setSingleLine(true)
     }
 
     val email = EditText(this).apply {
         hint = "Email Address"
         inputType = 33
-        singleLine = true
+        setSingleLine(true)
     }
 
     val password = EditText(this).apply {
         hint = "Password (minimum 8 characters)"
         inputType = 129
-        singleLine = true
+        setSingleLine(true)
     }
 
     val confirmPassword = EditText(this).apply {
         hint = "Confirm Password"
         inputType = 129
-        singleLine = true
+        setSingleLine(true)
     }
 
     content.addView(username)
@@ -1464,13 +1464,13 @@ private fun createPasswordResetScreen() {
     val password = EditText(this).apply {
         hint = "New Password"
         inputType = 129
-        singleLine = true
+        setSingleLine(true)
     }
 
     val confirm = EditText(this).apply {
         hint = "Confirm New Password"
         inputType = 129
-        singleLine = true
+        setSingleLine(true)
     }
 
     content.addView(password)
