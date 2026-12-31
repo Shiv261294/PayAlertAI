@@ -15,13 +15,27 @@
             android:name=".MainActivity"
             android:exported="true">
 
+            <!-- App Launcher -->
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
+            <!-- Supabase Authentication Deep Link -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data
+                    android:scheme="com.payalert.ai"
+                    android:host="auth-callback" />
+            </intent-filter>
+
         </activity>
 
+        <!-- Payment Notification Listener -->
         <service
             android:name=".PaymentNotificationService"
             android:label="PayAlert AI Payment Monitor"
