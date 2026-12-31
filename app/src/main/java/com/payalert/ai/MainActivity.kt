@@ -671,7 +671,8 @@ content.addView(
         updateDashboard()
     }
 
-private fun createSubscriptionScreen() {
+
+    private fun createSubscriptionScreen() {
 
     val root = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
@@ -692,27 +693,12 @@ private fun createSubscriptionScreen() {
         background = gradient(navy, blue, 22)
     }
 
-    header.addView(
-        label("💎 PAYALERT AI", 25f, Color.WHITE, true)
-    )
-
-    header.addView(
-        label("CHOOSE YOUR PLAN", 15f, Color.WHITE, true)
-    )
-
-    header.addView(
-        label(
-            "Unlock Smart Payment Features",
-            12f,
-            Color.WHITE
-        )
-    )
+    header.addView(label("💎 PAYALERT AI", 25f, Color.WHITE, true))
+    header.addView(label("CHOOSE YOUR PLAN", 15f, Color.WHITE, true))
+    header.addView(label("Unlock Smart Payment Features", 12f, Color.WHITE))
 
     content.addView(header)
-
-    content.addView(
-        sectionTitle("Choose Billing Period")
-    )
+    content.addView(sectionTitle("Choose Billing Period"))
 
     var yearlySelected = false
 
@@ -725,15 +711,8 @@ private fun createSubscriptionScreen() {
 
     val billingRow = horizontalRow()
 
-    val monthlyButton = actionButton(
-        "MONTHLY",
-        blue
-    )
-
-    val yearlyButton = actionButton(
-        "YEARLY 🔥",
-        green
-    )
+    val monthlyButton = actionButton("MONTHLY", blue)
+    val yearlyButton = actionButton("YEARLY 🔥", green)
 
     addWeightedCard(billingRow, monthlyButton)
     addWeightedCard(billingRow, yearlyButton)
@@ -741,51 +720,75 @@ private fun createSubscriptionScreen() {
     content.addView(billingRow)
     content.addView(billingText)
 
+    val statusText = label(
+        "Loading subscription plans...",
+        14f,
+        navy,
+        true
+    )
+
+    content.addView(statusText)
+
     val plansContainer = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
     }
 
     content.addView(plansContainer)
 
-    val plans = listOf(
-        Triple("BASIC", 49, 499),
-        Triple("STANDARD", 99, 999),
-        Triple("PREMIUM", 199, 1999)
-    )
+    var livePlans = JSONArray()
 
     fun loadPlans() {
 
         plansContainer.removeAllViews()
 
         billingText.text = if (yearlySelected) {
-            "YEARLY SUBSCRIPTION — SPECIAL OFFER"
+            "YEARLY SUBSCRIPTION"
         } else {
             "MONTHLY SUBSCRIPTION"
         }
 
-        for ((name, monthly, yearly) in plans) {
+        if (livePlans.length() == 0) {
+            statusText.text = "No active subscription plans available."
+            return
+        }
+
+        statusText.text = "Choose your PayAlert AI plan"
+
+        for (i in 0 until livePlans.length()) {
+
+            val plan = livePlans.getJSONObject(i)
+
+            val planId = plan.optString("id")
+            val name = plan.optString("plan_name", "Plan")
+
+            val monthly = plan.optDouble("monthly_price", 0.0)
+            val yearly = plan.optDouble("yearly_price", 0.0)
+
+            val offerEnabled = plan.optBoolean(
+                "yearly_offer_enabled",
+                false
+            )
+
+            val offerText = plan.optString(
+                "offer_text",
+                "SPECIAL YEARLY OFFER"
+            )
 
             val price = if (yearlySelected) yearly else monthly
 
             val cardView = card()
-
             cardView.orientation = LinearLayout.VERTICAL
 
             cardView.addView(
-                label(
-                    name,
-                    21f,
-                    navy,
-                    true
-                )
+                label(name, 21f, navy, true)
             )
 
             cardView.addView(
                 label(
                     if (yearlySelected) {
-                        "₹$price / YEAR"
+                        "₹${yearly.toLong()} / YEAR"
                     } else {
-                        "₹$price / MONTH"
+                        "₹${monthly.toLong()} / MONTH"
                     },
                     25f,
                     green,
@@ -793,27 +796,29 @@ private fun createSubscriptionScreen() {
                 )
             )
 
-            if (yearlySelected) {
+            if (yearlySelected && offerEnabled) {
 
                 val savings = (monthly * 12) - yearly
 
                 cardView.addView(
                     label(
-                        "🔥 SPECIAL YEARLY OFFER",
+                        "🔥 $offerText",
                         13f,
                         green,
                         true
                     )
                 )
 
-                cardView.addView(
-                    label(
-                        "You Save ₹$savings per year!",
-                        13f,
-                        navy,
-                        true
+                if (savings > 0) {
+                    cardView.addView(
+                        label(
+                            "You Save ₹${savings.toLong()} per year!",
+                            13f,
+                            navy,
+                            true
+                        )
                     )
-                )
+                }
             }
 
             val subscribeButton = actionButton(
@@ -824,8 +829,8 @@ private fun createSubscriptionScreen() {
             subscribeButton.setOnClickListener {
 
                 android.widget.Toast.makeText(
-                    this,
-                    "UPI QR Payment setup is coming next.",
+                    this@MainActivity,
+                    "$name selected. UPI payment setup is coming next.",
                     android.widget.Toast.LENGTH_SHORT
                 ).show()
             }
@@ -854,7 +859,28 @@ private fun createSubscriptionScreen() {
         loadPlans()
     }
 
-    loadPlans()
+    val retryButton = actionButton(
+        "RETRY LOADING PLANS",
+        navy
+    )
+
+    retryButton.setOnClickListener {
+        statusText.text = "Loading subscription plans..."
+        plansContainer.removeAllViews()
+
+        fetchSubscriptionPlans { result, error ->
+
+            if (result != null) {
+                livePlans = result
+                loadPlans()
+            } else {
+                statusText.text =
+                    "Unable to load plans. Please check your internet and retry."
+            }
+        }
+    }
+
+    content.addView(retryButton)
 
     val backButton = actionButton(
         "← BACK TO DASHBOARD",
@@ -871,6 +897,84 @@ private fun createSubscriptionScreen() {
     root.addView(scroll)
 
     setContentView(root)
+
+    fetchSubscriptionPlans { result, error ->
+
+        if (result != null) {
+            livePlans = result
+            loadPlans()
+        } else {
+            statusText.text =
+                "Unable to load subscription plans. Please tap Retry."
+        }
+    }
+    }
+
+private fun fetchSubscriptionPlans(
+    callback: (JSONArray?, String?) -> Unit
+) {
+
+    Thread {
+
+        var result: JSONArray? = null
+        var errorMessage: String? = null
+
+        var connection: java.net.HttpURLConnection? = null
+
+        try {
+
+            val url = java.net.URL(
+                "https://twdmuluvntdxuvhkopyp.supabase.co/rest/v1/subscription_plans" +
+                "?select=id,plan_code,plan_name,monthly_price,yearly_price,yearly_offer_enabled,offer_text,sort_order" +
+                "&is_active=eq.true&order=sort_order.asc"
+            )
+
+            connection = url.openConnection()
+                as java.net.HttpURLConnection
+
+            connection.requestMethod = "GET"
+            connection.connectTimeout = 15000
+            connection.readTimeout = 15000
+
+            connection.setRequestProperty(
+                "apikey",
+                "sb_publishable_54vGk5z4bpBA6KHt26NERA_X7cX8Cvd"
+            )
+
+            connection.setRequestProperty(
+                "Accept",
+                "application/json"
+            )
+
+            val responseCode = connection.responseCode
+
+            if (responseCode == 200) {
+
+                val response = connection.inputStream
+                    .bufferedReader()
+                    .use { it.readText() }
+
+                result = JSONArray(response)
+
+            } else {
+
+                errorMessage = "Supabase HTTP Error: $responseCode"
+            }
+
+        } catch (e: Exception) {
+
+            errorMessage = e.message ?: "Connection failed"
+
+        } finally {
+
+            connection?.disconnect()
+        }
+
+        runOnUiThread {
+            callback(result, errorMessage)
+        }
+
+    }.start()
 }
     
     private fun updateDashboard() {
