@@ -1653,6 +1653,75 @@ private fun createDashboard() {
     addWeightedCard(actionRow, settingsButton)  
 
     content.addView(actionRow)  
+
+// ADMIN PANEL ACCESS CHECK
+
+Thread {
+
+    var adminAccess = false
+
+    try {
+
+        val url = java.net.URL(
+            "$supabaseUrl/rest/v1/admin_users?user_id=eq.${authUserId.orEmpty()}&is_admin=eq.true&select=user_id"
+        )
+
+        val connection =
+            url.openConnection() as java.net.HttpURLConnection
+
+        connection.requestMethod = "GET"
+
+        connection.setRequestProperty(
+            "apikey",
+            supabaseAnonKey
+        )
+
+        connection.setRequestProperty(
+            "Authorization",
+            "Bearer ${authAccessToken.orEmpty()}"
+        )
+
+        if (connection.responseCode in 200..299) {
+
+            val response = connection.inputStream
+                .bufferedReader()
+                .use { it.readText() }
+
+            val result = org.json.JSONArray(response)
+
+            adminAccess = result.length() > 0
+        }
+
+        connection.disconnect()
+
+    } catch (e: Exception) {
+
+        android.util.Log.e(
+            "PayAlertAI",
+            "Admin access check failed",
+            e
+        )
+    }
+
+    runOnUiThread {
+
+        if (adminAccess) {
+
+            val adminButton = actionButton(
+                "🛡 ADMIN PANEL",
+                green
+            )
+
+            adminButton.setOnClickListener {
+                createAdminPanel()
+            }
+
+            content.addView(adminButton)
+        }
+    }
+
+}.start()
+    
     val logoutButton = actionButton(
     "LOGOUT",
     red
