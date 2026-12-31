@@ -17,8 +17,28 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import android.net.Uri
+import java.net.HttpURLConnection
+import java.net.URL
+import java.io.OutputStreamWriter
+import java.io.BufferedReader
+import java.io.InputStreamReader
+import org.json.JSONObject
+import kotlin.concurrent.thread
 
 class MainActivity : Activity() {
+    // PayAlert AI Authentication
+
+private val supabaseUrl =
+    "https://twdmuluvntdxuvhkopyp.supabase.co"
+
+private val supabaseAnonKey =
+    "sb_publishable_54vGk5z4bpBA6KHt26NERA_X7cX8Cvd"
+
+private var authAccessToken: String? = null
+private var authRefreshToken: String? = null
+private var authUserId: String? = null
+private var currentUsername: String? = null
 
     private lateinit var historyLayout: LinearLayout
     private lateinit var statusText: TextView
