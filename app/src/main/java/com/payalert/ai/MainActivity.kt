@@ -1653,6 +1653,7 @@ private fun createDashboard() {
     addWeightedCard(actionRow, settingsButton)  
 
     content.addView(actionRow)  
+    loadSubscriptionNotification(content)
 
 // PAYALERT ADMIN ACCESS CHECK
 
@@ -2393,6 +2394,138 @@ private fun fetchMySubscription(
         }
 
     }.start()
+}
+
+private fun loadSubscriptionNotification(
+    content: LinearLayout
+) {
+
+    val card = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(15), dp(14), dp(15), dp(14))
+        background = gradient(navy, blue, 16)
+    }
+
+    card.addView(
+        label(
+            "🔔 SUBSCRIPTION STATUS",
+            17f,
+            Color.WHITE,
+            true
+        )
+    )
+
+    card.addView(
+        label(
+            "Checking subscription...",
+            13f,
+            Color.WHITE
+        )
+    )
+
+    content.addView(
+        card,
+        LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply {
+            setMargins(0, dp(12), 0, dp(12))
+        }
+    )
+
+    fetchMySubscription { subscription, error ->
+
+        card.removeAllViews()
+
+        card.addView(
+            label(
+                "🔔 SUBSCRIPTION STATUS",
+                17f,
+                Color.WHITE,
+                true
+            )
+        )
+
+        if (subscription != null) {
+
+            val planName = subscription.optString(
+                "plan_name",
+                "Subscription"
+            )
+
+            val status = subscription.optString(
+                "status",
+                "unknown"
+            )
+
+            val billing = subscription.optString(
+                "billing_period",
+                ""
+            )
+
+            val expiry = subscription.optString(
+                "expires_at",
+                ""
+            )
+
+            val amount = subscription.optString(
+                "amount",
+                ""
+            )
+
+            card.addView(
+                label(
+                    "Plan: $planName",
+                    14f,
+                    Color.WHITE,
+                    true
+                )
+            )
+
+            card.addView(
+                label(
+                    "Amount: ₹$amount",
+                    14f,
+                    Color.WHITE
+                )
+            )
+
+            card.addView(
+                label(
+                    "Billing: $billing",
+                    14f,
+                    Color.WHITE
+                )
+            )
+
+            card.addView(
+                label(
+                    "Status: ${status.uppercase()}",
+                    14f,
+                    Color.WHITE,
+                    true
+                )
+            )
+
+            card.addView(
+                label(
+                    "Valid Until: $expiry",
+                    14f,
+                    Color.WHITE
+                )
+            )
+
+        } else {
+
+            card.addView(
+                label(
+                    error ?: "No active subscription found. Please view plans.",
+                    14f,
+                    Color.WHITE
+                )
+            )
+        }
+    }
 }
 
 private fun updateDashboard() {  
