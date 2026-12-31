@@ -19,6 +19,7 @@ defaultConfig {
 signingConfigs {
     create("release") {
         storeFile = file("release.jks")
+        storeType = "PKCS12"
         storePassword = System.getenv("KEYSTORE_PASSWORD")
         keyAlias = System.getenv("KEY_ALIAS")
         keyPassword = System.getenv("KEY_PASSWORD")
