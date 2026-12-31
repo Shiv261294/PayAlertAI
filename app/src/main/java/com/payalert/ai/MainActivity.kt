@@ -2,1331 +2,2436 @@ package com.payalert.ai
 
 import android.app.Activity
 import android.app.AlertDialog
-import android.content.Context
 import android.content.Intent
+import android.os.Bundle
+import android.provider.Settings
 import android.graphics.Color
 import android.graphics.Typeface
-import android.net.Uri
-import android.os.Bundle
+import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.widget.*
 import org.json.JSONArray
-import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+import android.net.Uri
 import java.net.HttpURLConnection
 import java.net.URL
-import java.net.URLEncoder
 import java.io.OutputStreamWriter
+import java.io.BufferedReader
+import java.io.InputStreamReader
+import org.json.JSONObject
 import kotlin.concurrent.thread
-
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
 class MainActivity : Activity() {
+// PayAlert AI Authentication
+
+private val supabaseUrl =
+"https://twdmuluvntdxuvhkopyp.supabase.co"
+
+private val supabaseAnonKey =
+"sb_publishable_54vGk5z4bpBA6KHt26NERA_X7cX8Cvd"
+
+private var authAccessToken: String? = null
+private var authRefreshToken: String? = null
+private var authUserId: String? = null
+private var currentUsername: String? = null
+
+// =====================================
+
+// SECURE AUTH SESSION STORAGE
+// =====================================
+
+private val authKeyAlias = "PayAlertAI_Auth_Key"
+
+private fun getAuthSecretKey(): SecretKey {
+val keyStore = KeyStore.getInstance("AndroidKeyStore")
+keyStore.load(null)
+
+val existingKey = keyStore.getKey(authKeyAlias, null)  
+
+if (existingKey != null) {  
+    return existingKey as SecretKey  
+}  
+
+val keyGenerator = KeyGenerator.getInstance(  
+    KeyProperties.KEY_ALGORITHM_AES,  
+    "AndroidKeyStore"  
+)  
+
+val keySpec = KeyGenParameterSpec.Builder(  
+    authKeyAlias,  
+    KeyProperties.PURPOSE_ENCRYPT or  
+        KeyProperties.PURPOSE_DECRYPT  
+)  
+    .setBlockModes(KeyProperties.BLOCK_MODE_GCM)  
+    .setEncryptionPaddings(  
+        KeyProperties.ENCRYPTION_PADDING_NONE  
+    )  
+    .setKeySize(256)  
+    .setRandomizedEncryptionRequired(true)  
+    .build()  
+
+keyGenerator.init(keySpec)  
+
+return keyGenerator.generateKey()
+
+}
+
+private fun saveAuthSession() {
+try {
+val session = JSONObject().apply {
+put("access_token", authAccessToken)
+put("refresh_token", authRefreshToken)
+put("user_id", authUserId)
+put("username", currentUsername)
+}
+
+val cipher = Cipher.getInstance("AES/GCM/NoPadding")  
+
+    cipher.init(  
+        Cipher.ENCRYPT_MODE,  
+        getAuthSecretKey()  
+    )  
+
+    val encrypted = cipher.doFinal(  
+        session.toString().toByteArray(Charsets.UTF_8)  
+    )  
+
+    val prefs = getSharedPreferences(  
+        "PayAlertAI",  
+        MODE_PRIVATE  
+    )  
+
+    prefs.edit()  
+        .putString(  
+            "auth_session_data",  
+            Base64.encodeToString(encrypted, Base64.NO_WRAP)  
+        )  
+        .putString(  
+            "auth_session_iv",  
+            Base64.encodeToString(  
+                cipher.iv,  
+                Base64.NO_WRAP  
+            )  
+        )  
+        .apply()  
+
+} catch (e: Exception) {  
+    e.printStackTrace()  
+}
+
+}
+
+private fun loadAuthSession(): Boolean {
+return try {
+val prefs = getSharedPreferences(
+"PayAlertAI",
+MODE_PRIVATE
+)
+
+val encryptedText = prefs.getString(  
+        "auth_session_data",  
+        null  
+    ) ?: return false  
+
+    val ivText = prefs.getString(  
+        "auth_session_iv",  
+        null  
+    ) ?: return false  
+
+    val cipher = Cipher.getInstance("AES/GCM/NoPadding")  
+
+    cipher.init(  
+        Cipher.DECRYPT_MODE,  
+        getAuthSecretKey(),  
+        GCMParameterSpec(  
+            128,  
+            Base64.decode(ivText, Base64.NO_WRAP)  
+        )  
+    )  
+
+    val decrypted = cipher.doFinal(  
+        Base64.decode(encryptedText, Base64.NO_WRAP)  
+    )  
+
+    val session = JSONObject(  
+        String(decrypted, Charsets.UTF_8)  
+    )  
+
+    authAccessToken = session.optString("access_token")  
+    authRefreshToken = session.optString("refresh_token")  
+    authUserId = session.optString("user_id")  
+    currentUsername = session.optString("username")  
+
+    !authAccessToken.isNullOrBlank() &&  
+        !authRefreshToken.isNullOrBlank()  
+
+} catch (e: Exception) {  
+    false  
+}
+
+}
+
+private fun clearAuthSession() {
+getSharedPreferences(
+"PayAlertAI",
+MODE_PRIVATE
+).edit()
+.remove("auth_session_data")
+.remove("auth_session_iv")
+.apply()
+
+authAccessToken = null  
+authRefreshToken = null  
+authUserId = null  
+currentUsername = null
+
+}
+
+// =====================================
+// AUTOMATIC AUTH TOKEN REFRESH
+// =====================================
+
+private fun refreshAuthSession(
+callback: (Boolean, String) -> Unit
+) {
+val refreshToken = authRefreshToken
+
+if (refreshToken.isNullOrBlank()) {  
+    callback(false, "Please login again.")  
+    return  
+}  
+
+thread {  
+    var connection: HttpURLConnection? = null  
+
+    try {  
+        val url = URL(  
+            "$supabaseUrl/auth/v1/token?grant_type=refresh_token"  
+        )  
+
+        connection = url.openConnection() as HttpURLConnection  
+
+        connection.requestMethod = "POST"  
+        connection.connectTimeout = 15000  
+        connection.readTimeout = 15000  
+        connection.doOutput = true  
+
+        connection.setRequestProperty(  
+            "Content-Type",  
+            "application/json"  
+        )  
+
+        connection.setRequestProperty(  
+            "apikey",  
+            supabaseAnonKey  
+        )  
+
+        val request = JSONObject().apply {  
+            put("refresh_token", refreshToken)  
+        }  
+
+        OutputStreamWriter(connection.outputStream).use {  
+            it.write(request.toString())  
+            it.flush()  
+        }  
+
+        val responseCode = connection.responseCode  
+
+        val stream =  
+            if (responseCode in 200..299) {  
+                connection.inputStream  
+            } else {  
+                connection.errorStream  
+            }  
+
+        val responseText = stream?.bufferedReader()?.use {  
+            it.readText()  
+        } ?: ""  
+
+        val response = JSONObject(  
+            if (responseText.isBlank()) "{}"  
+            else responseText  
+        )  
+
+        if (responseCode in 200..299) {  
+
+            val newAccessToken =  
+                response.optString("access_token")  
+
+            val newRefreshToken =  
+                response.optString("refresh_token")  
+
+            if (  
+                newAccessToken.isBlank() ||  
+                newRefreshToken.isBlank()  
+            ) {  
+                runOnUiThread {  
+                    callback(false, "Invalid session response.")  
+                }  
+                return@thread  
+            }  
+
+            authAccessToken = newAccessToken  
+            authRefreshToken = newRefreshToken  
+
+            val user = response.optJSONObject("user")  
+
+            if (user != null) {  
+                authUserId = user.optString("id", authUserId)  
+            }  
+
+            saveAuthSession()  
+
+            runOnUiThread {  
+                callback(true, "Session refreshed successfully.")  
+            }  
+
+        } else {  
+            clearAuthSession()  
+
+            runOnUiThread {  
+                callback(false, "Session expired. Please login again.")  
+            }  
+        }  
+
+    } catch (e: Exception) {  
+        runOnUiThread {  
+            callback(false, "Network error. Please try again.")  
+        }  
+
+    } finally {  
+        connection?.disconnect()  
+    }  
+}
+
+}
+
+// =====================================
+
+// PAYALERT AI AUTHENTICATION API
+// =====================================
+
+private fun callAuthFunction(
+functionName: String,
+requestData: JSONObject,
+callback: (JSONObject?, String?) -> Unit
+) {
+thread {
+var connection: HttpURLConnection? = null
+
+try {  
+        val url = URL(  
+            "$supabaseUrl/functions/v1/$functionName"  
+        )  
+
+        connection = url.openConnection() as HttpURLConnection  
+
+        connection.requestMethod = "POST"  
+        connection.connectTimeout = 15000  
+        connection.readTimeout = 15000  
+        connection.doOutput = true  
+
+        connection.setRequestProperty(  
+            "Content-Type",  
+            "application/json"  
+        )  
+
+        connection.setRequestProperty(  
+            "apikey",  
+            supabaseAnonKey  
+        )  
+
+        connection.setRequestProperty(  
+            "Authorization",  
+            "Bearer $supabaseAnonKey"  
+        )  
+
+        OutputStreamWriter(connection.outputStream).use {  
+            it.write(requestData.toString())  
+            it.flush()  
+        }  
+
+        val responseCode = connection.responseCode  
+
+        val responseStream =  
+            if (responseCode in 200..299) {  
+                connection.inputStream  
+            } else {  
+                connection.errorStream  
+            }  
+
+        val responseText =  
+            responseStream?.bufferedReader()?.use {  
+                it.readText()  
+            } ?: ""  
+
+        val responseJson = JSONObject(  
+            if (responseText.isBlank()) "{}"  
+            else responseText  
+        )  
+
+        if (responseCode in 200..299) {  
+            runOnUiThread {  
+                callback(responseJson, null)  
+            }  
+        } else {  
+            val errorMessage = responseJson.optString(  
+                "error",  
+                "Request failed. Please try again."  
+            )  
+
+            runOnUiThread {  
+                callback(null, errorMessage)  
+            }  
+        }  
+
+    } catch (e: Exception) {  
+        runOnUiThread {  
+            callback(  
+                null,  
+                "Network error. Please check your internet connection."  
+            )  
+        }  
+    } finally {  
+        connection?.disconnect()  
+    }  
+}
+
+}
+
+// =====================================
+// USERNAME LOGIN
+// =====================================
+
+private fun loginWithUsername(
+username: String,
+password: String,
+callback: (Boolean, String) -> Unit
+) {
+val request = JSONObject().apply {
+put("username", username.trim())
+put("password", password)
+}
+
+callAuthFunction(  
+    "username-login",  
+    request  
+) { response, error ->  
+
+    if (response == null) {  
+        callback(  
+            false,  
+            error ?: "Login failed"  
+        )  
+        return@callAuthFunction  
+    }  
+
+    val session = response.optJSONObject("session")  
+
+    if (!response.optBoolean("success") || session == null) {  
+        callback(  
+            false,  
+            "Invalid login response. Please try again."  
+        )  
+        return@callAuthFunction  
+    }  
+
+    authAccessToken = session.optString("access_token")  
+    authRefreshToken = session.optString("refresh_token")  
+    authUserId = response.optString("user_id")  
+    currentUsername = response.optString("username", username)
+
+saveAuthSession()
+callback(
+true,
+"Login successful"
+)
+}
+}
+
+// =====================================
+// USERNAME SIGNUP
+// =====================================
+
+private fun signupWithUsername(
+username: String,
+email: String,
+password: String,
+callback: (Boolean, String) -> Unit
+) {
+val request = JSONObject().apply {
+put("username", username.trim())
+put("email", email.trim())
+put("password", password)
+}
+
+callAuthFunction(  
+    "username-signup",  
+    request  
+) { response, error ->  
+
+    if (response == null) {  
+        callback(  
+            false,  
+            error ?: "Signup failed"  
+        )  
+        return@callAuthFunction  
+    }  
+
+    val session = response.optJSONObject("session")  
+
+    if (session != null) {  
+        authAccessToken = session.optString("access_token")  
+        authRefreshToken = session.optString("refresh_token")  
+        authUserId = response.optString("user_id")  
+        currentUsername = username.trim()  
+        saveAuthSession()  
+    }  
+
+    callback(  
+        true,  
+        response.optString(  
+            "message",  
+            "Please verify your email."  
+        )  
+    )  
+}
+
+}
+
+// =====================================
+// FORGOT PASSWORD
+// =====================================
+
+private fun forgotPassword(
+username: String,
+callback: (Boolean, String) -> Unit
+) {
+val request = JSONObject().apply {
+put("username", username.trim())
+}
+
+callAuthFunction(  
+    "username-forgot-password",  
+    request  
+) { response, error ->  
+
+    if (response == null) {  
+        callback(  
+            false,  
+            error ?: "Unable to process request"  
+        )  
+        return@callAuthFunction  
+    }  
+
+    callback(  
+        response.optBoolean("success"),  
+        response.optString(  
+            "message",  
+            "Please try again."  
+        )  
+    )  
+}
+
+}
+
+private lateinit var historyLayout: LinearLayout  
+private lateinit var statusText: TextView  
+private lateinit var totalText: TextView  
+private lateinit var receivedText: TextView  
+private lateinit var sentText: TextView  
+private lateinit var todayReceivedText: TextView  
+private lateinit var todaySentText: TextView  
+private lateinit var countText: TextView  
+
+private val prefs by lazy {  
+    getSharedPreferences("PayAlertAI", MODE_PRIVATE)  
+}  
+
+private val navy = Color.rgb(12, 25, 55)  
+private val blue = Color.rgb(45, 110, 245)  
+private val green = Color.rgb(20, 190, 125)  
+private val red = Color.rgb(245, 85, 95)  
+private val pageBackground = Color.rgb(242, 246, 252)  
+private val darkText = Color.rgb(25, 40, 70)  
+private val mutedText = Color.rgb(125, 140, 165)  
+
+private var showingSettings = false  
+
+private val languageCodes = arrayOf(  
+    "en", "hi", "mr", "gu", "bn", "ta",  
+    "te", "kn", "ml", "pa", "ur", "or"  
+)  
+
+private val languageNames = arrayOf(  
+    "English", "हिंदी", "मराठी", "ગુજરાતી",  
+    "বাংলা", "தமிழ்", "తెలుగు", "ಕನ್ನಡ",  
+    "മലയാളം", "ਪੰਜਾਬੀ", "اردو", "ଓଡ଼ିଆ"  
+)  
+
+private val translations = mapOf(  
+    "dashboard" to arrayOf(  
+        "Dashboard", "डैशबोर्ड", "डॅशबोर्ड", "ડેશબોર્ડ",  
+        "ড্যাশবোর্ড", "டாஷ்போர்டு", "డాష్‌బోర్డ్", "ಡ್ಯಾಶ್‌ಬೋರ್ಡ್",  
+        "ഡാഷ്ബോർഡ്", "ਡੈਸ਼ਬੋਰਡ", "ڈیش بورڈ", "ଡ୍ୟାସବୋର୍ଡ"  
+    ),  
+    "settings" to arrayOf(  
+        "Settings", "सेटिंग्स", "सेटिंग्ज", "સેટિંગ્સ",  
+        "সেটিংস", "அமைப்புகள்", "సెట్టింగ్స్", "ಸೆಟ್ಟಿಂಗ್‌ಗಳು",  
+        "ക്രമീകരണങ്ങൾ", "ਸੈਟਿੰਗਾਂ", "ترتیبات", "ସେଟିଂସ୍"  
+    ),  
+    "reports" to arrayOf(  
+        "Reports & Analytics", "रिपोर्ट और विश्लेषण",  
+        "अहवाल आणि विश्लेषण", "રિપોર્ટ અને વિશ્લેષણ",  
+        "রিপোর্ট ও বিশ্লেষণ", "அறிக்கைகள்",  
+        "నివేదికలు", "ವರದಿಗಳು", "റിപ്പോർട്ടുകൾ",  
+        "ਰਿਪੋਰਟਾਂ", "رپورٹس", "ରିପୋର୍ଟ"  
+    ),  
+    "total_payments" to arrayOf(  
+        "Total Payment Volume", "कुल भुगतान राशि",  
+        "एकूण पेमेंट रक्कम", "કુલ ચુકવણી",  
+        "মোট পেমেন্ট", "மொத்த பணம்",  
+        "మొత్తం చెల్లింపులు", "ಒಟ್ಟು ಪಾವತಿ",  
+        "മൊത്തം പേയ്മെന്റ്", "ਕੁੱਲ ਭੁਗਤਾਨ",  
+        "کل ادائیگی", "ମୋଟ ପେମେଣ୍ଟ"  
+    ),  
+    "money_received" to arrayOf(  
+        "Money Received", "प्राप्त राशि", "मिळालेली रक्कम",  
+        "મળેલી રકમ", "প্রাপ্ত অর্থ", "பெறப்பட்ட தொகை",  
+        "అందిన మొత్తం", "ಸ್ವೀಕರಿಸಿದ ಹಣ",  
+        "ലഭിച്ച പണം", "ਪ੍ਰਾਪਤ ਰਕਮ",  
+        "موصول رقم", "ପ୍ରାପ୍ତ ରାଶି"  
+    ),  
+    "money_sent" to arrayOf(  
+        "Money Sent", "भेजी गई राशि", "पाठवलेली रक्कम",  
+        "મોકલેલી રકમ", "পাঠানো অর্থ", "அனுப்பிய தொகை",  
+        "పంపిన మొత్తం", "ಕಳುಹಿಸಿದ ಹಣ",  
+        "അയച്ച പണം", "ਭੇਜੀ ਰਕਮ",  
+        "بھیجی گئی رقم", "ପଠାଯାଇଥିବା ରାଶି"  
+    ),  
+    "recent_transactions" to arrayOf(  
+        "Recent Transactions", "हाल के लेनदेन",  
+        "अलीकडील व्यवहार", "તાજેતરના વ્યવહારો",  
+        "সাম্প্রতিক লেনদেন", "சமீபத்திய பரிவர்த்தனைகள்",  
+        "ఇటీవలి లావాదేవీలు", "ಇತ್ತೀಚಿನ ವಹಿವಾಟುಗಳು",  
+        "സമീപകാല ഇടപാടുകൾ", "ਹਾਲੀਆ ਲੈਣ-ਦੇਣ",  
+        "حالیہ لین دین", "ସାମ୍ପ୍ରତିକ କାରବାର"  
+    ),  
+    "refresh" to arrayOf(  
+        "Refresh", "रिफ्रेश", "रिफ्रेश", "રિફ્રેશ",  
+        "রিফ্রেশ", "புதுப்பிக்க", "రిఫ్రెష్",  
+        "ರಿಫ್ರೆಶ್", "പുതുക്കുക", "ਰਿਫ੍ਰੈਸ਼",  
+        "ریفریش", "ରିଫ୍ରେସ୍"  
+    ),  
+    "incoming_sound" to arrayOf(  
+        "Incoming Payment Sound", "पैसे आने की आवाज",  
+        "पैसे मिळण्याचा आवाज", "પૈસા મળવાનો અવાજ",  
+        "টাকা পাওয়ার শব্দ", "பணம் வந்த ஒலி",  
+        "డబ్బు వచ్చిన శబ్దం", "ಹಣ ಬಂದ ಶಬ್ದ",  
+        "പണം ലഭിച്ച ശബ്ദം", "ਪੈਸੇ ਆਉਣ ਦੀ ਆਵਾਜ਼",  
+        "رقم موصول ہونے کی آواز", "ଟଙ୍କା ଆସିବା ଶବ୍ଦ"  
+    ),  
+    "outgoing_sound" to arrayOf(  
+        "Outgoing Payment Sound", "पैसे भेजने की आवाज",  
+        "पैसे पाठवण्याचा आवाज", "પૈસા મોકલવાનો અવાજ",  
+        "টাকা পাঠানোর শব্দ", "பணம் அனுப்பிய ஒலி",  
+        "డబ్బు పంపిన శబ్దం", "ಹಣ ಕಳುಹಿಸಿದ ಶಬ್ದ",  
+        "പണം അയച്ച ശബ്ദം", "ਪੈਸੇ ਭੇਜਣ ਦੀ ਆਵਾਜ਼",  
+        "رقم بھیجنے کی آواز", "ଟଙ୍କା ପଠାଇବା ଶବ୍ଦ"  
+    ),  
+    "payment_monitoring" to arrayOf(  
+        "PAYMENT MONITORING ACTIVE",  
+        "भुगतान निगरानी सक्रिय",  
+        "पेमेंट मॉनिटरिंग सुरू",  
+        "ચુકવણી મોનિટરિંગ સક્રિય",  
+        "পেমেন্ট পর্যবেক্ষণ সক্রিয়",  
+        "பணம் கண்காணிப்பு செயலில்",  
+        "చెల్లింపు పర్యవేక్షణ ప్రారంభం",  
+        "ಪಾವತಿ ಮೇಲ್ವಿಚಾರಣೆ ಸಕ್ರಿಯ",  
+        "പേയ്മെന്റ് നിരീക്ഷണം സജീവം",  
+        "ਭੁਗਤਾਨ ਨਿਗਰਾਨੀ ਸਰਗਰਮ",  
+        "ادائیگی کی نگرانی فعال",  
+        "ପେମେଣ୍ଟ ନିରୀକ୍ଷଣ ସକ୍ରିୟ"  
+    ),  
+    "monitoring_status" to arrayOf(  
+"Monitoring Status", "निगरानी स्थिति", "मॉनिटरिंग स्थिती",  
+"મોનિટરિંગ સ્થિતિ", "পর্যবেক্ষণ অবস্থা", "கண்காணிப்பு நிலை",  
+"పర్యవేక్షణ స్థితి", "ಮೇಲ್ವಿಚಾರಣೆ ಸ್ಥಿತಿ",  
+"നിരീക്ഷണ നില", "ਨਿਗਰਾਨੀ ਸਥਿਤੀ", "نگرانی کی حالت",  
+"ନିରୀକ୍ଷଣ ସ୍ଥିତି"
+
+),
+"access_required" to arrayOf(
+"NOTIFICATION ACCESS REQUIRED", "नोटिफिकेशन एक्सेस जरूरी है",
+"नोटिफिकेशन परवानगी आवश्यक आहे", "નોટિફિકેશન ઍક્સેસ જરૂરી છે",
+"বিজ্ঞপ্তি অ্যাক্সেস প্রয়োজন", "அறிவிப்பு அனுமதி தேவை",
+"నోటిఫికేషన్ అనుమతి అవసరం", "ಅಧಿಸೂಚನೆ ಅನುಮತಿ ಅಗತ್ಯವಿದೆ",
+"അറിയിപ്പ് അനുമതി ആവശ്യമാണ്", "ਨੋਟੀਫਿਕੇਸ਼ਨ ਇਜਾਜ਼ਤ ਲੋੜੀਂਦੀ ਹੈ",
+"نوٹیفکیشن کی اجازت درکار ہے", "ବିଜ୍ଞପ୍ତି ଅନୁମତି ଆବଶ୍ୟକ"
+),
+"open_access" to arrayOf(
+"OPEN NOTIFICATION ACCESS", "नोटिफिकेशन एक्सेस खोलें",
+"नोटिफिकेशन परवानगी उघडा", "નોટિફિકેશન ઍક્સેસ ખોલો",
+"বিজ্ঞপ্তি অ্যাক্সেস খুলুন", "அறிவிப்பு அனுமதியைத் திறக்கவும்",
+"నోటిఫికేషన్ అనుమతిని తెరవండి", "ಅಧಿಸೂಚನೆ ಅನುಮತಿ ತೆರೆಯಿರಿ",
+"അറിയിപ്പ് അനുമതി തുറക്കുക", "ਨੋਟੀਫਿਕੇਸ਼ਨ ਇਜਾਜ਼ਤ ਖੋਲ੍ਹੋ",
+"نوٹیفکیشن کی اجازت کھولیں", "ବିଜ୍ଞପ୍ତି ଅନୁମତି ଖୋଲନ୍ତୁ"
+),
+"today_received" to arrayOf(
+"Today's Received", "आज प्राप्त", "आज मिळालेले",
+"આજે મળેલ", "আজ প্রাপ্ত", "இன்று பெறப்பட்டது",
+"ఈరోజు అందినవి", "ಇಂದು ಸ್ವೀಕರಿಸಿದ",
+"ഇന്ന് ലഭിച്ചത്", "ਅੱਜ ਪ੍ਰਾਪਤ", "آج موصول", "ଆଜି ପ୍ରାପ୍ତ"
+),
+"today_sent" to arrayOf(
+"Today's Sent", "आज भेजे", "आज पाठवलेले",
+"આજે મોકલેલ", "আজ পাঠানো", "இன்று அனுப்பியது",
+"ఈరోజు పంపినవి", "ಇಂದು ಕಳುಹಿಸಿದ",
+"ഇന്ന് അയച്ചത്", "ਅੱਜ ਭੇਜੇ", "آج بھیجی", "ଆଜି ପଠାଯାଇଛି"
+),
+"total_transactions" to arrayOf(
+"Total Transactions", "कुल लेनदेन", "एकूण व्यवहार",
+"કુલ વ્યવહારો", "মোট লেনদেন", "மொத்த பரிவர்த்தனைகள்",
+"మొత్తం లావాదేవీలు", "ಒಟ್ಟು ವಹಿವಾಟುಗಳು",
+"മൊത്തം ഇടപാടുകൾ", "ਕੁੱਲ ਲੈਣ-ਦੇਣ", "کل لین دین", "ମୋଟ କାରବାର"
+),
+"clear_history" to arrayOf(
+"CLEAR PAYMENT HISTORY", "भुगतान इतिहास मिटाएँ",
+"पेमेंट इतिहास साफ करा", "ચુકવણી ઇતિહાસ સાફ કરો",
+"পেমেন্ট ইতিহাস মুছুন", "பரிவர்த்தனை வரலாற்றை அழிக்கவும்",
+"చెల్లింపు చరిత్రను తొలగించండి", "ಪಾವತಿ ಇತಿಹಾಸ ಅಳಿಸಿ",
+"പേയ്മെന്റ് ചരിത്രം മായ്ക്കുക", "ਭੁਗਤਾਨ ਇਤਿਹਾਸ ਸਾਫ਼ ਕਰੋ",
+"ادائیگی کی ہسٹری صاف کریں", "ପେମେଣ୍ଟ ଇତିହାସ ସଫା କରନ୍ତୁ"
+),
+"no_transactions" to arrayOf(
+"No Transactions Yet", "अभी कोई लेनदेन नहीं",
+"अद्याप व्यवहार नाहीत", "હજુ કોઈ વ્યવહાર નથી",
+"এখনও কোনো লেনদেন নেই", "இன்னும் பரிவர்த்தனைகள் இல்லை",
+"ఇంకా లావాదేవీలు లేవు", "ಇನ್ನೂ ವಹಿವಾಟುಗಳಿಲ್ಲ",
+"ഇതുവരെ ഇടപാടുകളില്ല", "ਹਾਲੇ ਕੋਈ ਲੈਣ-ਦੇਣ ਨਹੀਂ",
+"ابھی کوئی لین دین نہیں", "ଏପର୍ଯ୍ୟନ୍ତ କୌଣସି କାରବାର ନାହିଁ"
+),
+"daily_report" to arrayOf(
+"Daily Report", "दैनिक रिपोर्ट", "दैनिक अहवाल",
+"દૈનિક રિપોર્ટ", "দৈনিক রিপোর্ট", "தினசரி அறிக்கை",
+"రోజువారీ నివేదిక", "ದೈನಂದಿನ ವರದಿ",
+"ദൈനംദിന റിപ്പോർട്ട്", "ਰੋਜ਼ਾਨਾ ਰਿਪੋਰਟ", "روزانہ رپورٹ", "ଦୈନିକ ରିପୋର୍ଟ"
+),
+"weekly_report" to arrayOf(
+"Weekly Report", "साप्ताहिक रिपोर्ट", "साप्ताहिक अहवाल",
+"સાપ્તાહિક રિપોર્ટ", "সাপ্তাহিক রিপোর্ট", "வாராந்திர அறிக்கை",
+"వారపు నివేదిక", "ವಾರದ ವರದಿ", "പ്രതിവാര റിപ്പോർട്ട്",
+"ਹਫ਼ਤਾਵਾਰੀ ਰਿਪੋਰਟ", "ہفتہ وار رپورٹ", "ସାପ୍ତାହିକ ରିପୋର୍ଟ"
+),
+"monthly_report" to arrayOf(
+"Monthly Report", "मासिक रिपोर्ट", "मासिक अहवाल",
+"માસિક રિપોર્ટ", "মাসিক রিপোর্ট", "மாதாந்திர அறிக்கை",
+"నెలవారీ నివేదిక", "ಮಾಸಿಕ ವರದಿ", "പ്രതിമാസ റിപ്പോർട്ട്",
+"ਮਹੀਨਾਵਾਰ ਰਿਪੋਰਟ", "ماہانہ رپورٹ", "ମାସିକ ରିପୋର୍ଟ"
+),
+"language" to arrayOf(
+"Language", "भाषा", "भाषा", "ભાષા", "ভাষা", "மொழி",
+"భాష", "ಭಾಷೆ", "ഭാഷ", "ਭਾਸ਼ਾ", "زبان", "ଭାଷା"
+),
+"apply_language" to arrayOf(
+"APPLY LANGUAGE", "भाषा लागू करें", "भाषा लागू करा",
+"ભાષા લાગુ કરો", "ভাষা প্রয়োগ করুন", "மொழியைப் பயன்படுத்தவும்",
+"భాషను వర్తింపజేయండి", "ಭಾಷೆಯನ್ನು ಅನ್ವಯಿಸಿ",
+"ഭാഷ പ്രയോഗിക്കുക", "ਭਾਸ਼ਾ ਲਾਗੂ ਕਰੋ", "زبان لاگو کریں",
+"ଭାଷା ପ୍ରୟୋଗ କରନ୍ତୁ"
+),
+"back_dashboard" to arrayOf(
+"← BACK TO DASHBOARD", "← डैशबोर्ड पर वापस जाएँ",
+"← डॅशबोर्डवर परत जा", "← ડેશબોર્ડ પર પાછા જાઓ",
+"← ড্যাশবোর্ডে ফিরে যান", "← டாஷ்போர்டுக்குத் திரும்பு",
+"← డాష్‌బోర్డ్‌కు తిరిగి వెళ్ళండి", "← ಡ್ಯಾಶ್‌ಬೋರ್ಡ್‌ಗೆ ಹಿಂತಿರುಗಿ",
+"← ഡാഷ്ബോർഡിലേക്ക് മടങ്ങുക", "← ਡੈਸ਼ਬੋਰਡ ਤੇ ਵਾਪਸ ਜਾਓ",
+"← ڈیش بورڈ پر واپس جائیں", "← ଡ୍ୟାସବୋର୍ଡକୁ ଫେରନ୍ତୁ"
+),
+"today_transactions" to arrayOf(
+"Today's Transactions", "आज के लेनदेन",
+"आजचे व्यवहार", "આજના વ્યવહારો",
+"আজকের লেনদেন", "இன்றைய பரிவர்த்தனைகள்",
+"నేటి లావాదేవీలు", "ಇಂದಿನ ವಹಿವಾಟುಗಳು",
+"ഇന്നത്തെ ഇടപാടുകൾ", "ਅੱਜ ਦੇ ਲੈਣ-ਦੇਣ",
+"آج کے لین دین", "ଆଜିର କାରବାର"
+),
+
+"weekly_received" to arrayOf(
+"This Week Received", "इस सप्ताह प्राप्त",
+"या आठवड्यात मिळालेले", "આ અઠવાડિયે મળેલ",
+"এই সপ্তাহে প্রাপ্ত", "இந்த வாரம் பெறப்பட்டது",
+"ఈ వారం అందినవి", "ಈ ವಾರ ಸ್ವೀಕರಿಸಿದ",
+"ഈ ആഴ്ച ലഭിച്ചത്", "ਇਸ ਹਫ਼ਤੇ ਪ੍ਰਾਪਤ",
+"اس ہفتے موصول", "ଏହି ସପ୍ତାହରେ ପ୍ରାପ୍ତ"
+),
+
+"weekly_sent" to arrayOf(
+"This Week Sent", "इस सप्ताह भेजे",
+"या आठवड्यात पाठवलेले", "આ અઠવાડિયે મોકલેલ",
+"এই সপ্তাহে পাঠানো", "இந்த வாரம் அனுப்பியது",
+"ఈ వారం పంపినవి", "ಈ ವಾರ ಕಳುಹಿಸಿದ",
+"ഈ ആഴ്ച അയച്ചത്", "ਇਸ ਹਫ਼ਤੇ ਭੇਜੇ",
+"اس ہفتے بھیجی", "ଏହି ସପ୍ତାହରେ ପଠାଯାଇଛି"
+),
+
+"weekly_transactions" to arrayOf(
+"Weekly Transactions", "साप्ताहिक लेनदेन",
+"साप्ताहिक व्यवहार", "સાપ્તાહિક વ્યવહારો",
+"সাপ্তাহিক লেনদেন", "வாராந்திர பரிவர்த்தனைகள்",
+"వారపు లావాదేవీలు", "ವಾರದ ವಹಿವಾಟುಗಳು",
+"പ്രതിവാര ഇടപാടുകൾ", "ਹਫ਼ਤਾਵਾਰੀ ਲੈਣ-ਦੇਣ",
+"ہفتہ وار لین دین", "ସାପ୍ତାହିକ କାରବାର"
+),
+
+"monthly_received" to arrayOf(
+"This Month Received", "इस महीने प्राप्त",
+"या महिन्यात मिळालेले", "આ મહિને મળેલ",
+"এই মাসে প্রাপ্ত", "இந்த மாதம் பெறப்பட்டது",
+"ఈ నెల అందినవి", "ಈ ತಿಂಗಳು ಸ್ವೀಕರಿಸಿದ",
+"ഈ മാസം ലഭിച്ചത്", "ਇਸ ਮਹੀਨੇ ਪ੍ਰਾਪਤ",
+"اس ماہ موصول", "ଏହି ମାସରେ ପ୍ରାପ୍ତ"
+),
+
+"monthly_sent" to arrayOf(
+"This Month Sent", "इस महीने भेजे",
+"या महिन्यात पाठवलेले", "આ મહિને મોકલેલ",
+"এই মাসে পাঠানো", "இந்த மாதம் அனுப்பியது",
+"ఈ నెల పంపినవి", "ಈ ತಿಂಗಳು ಕಳುಹಿಸಿದ",
+"ഈ മാസം അയച്ചത്", "ਇਸ ਮਹੀਨੇ ਭੇਜੇ",
+"اس ماہ بھیجی", "ଏହି ମାସରେ ପଠାଯାଇଛି"
+),
+
+"monthly_transactions" to arrayOf(
+"Monthly Transactions", "मासिक लेनदेन",
+"मासिक व्यवहार", "માસિક વ્યવહારો",
+"মাসিক লেনদেন", "மாதாந்திர பரிவர்த்தனைகள்",
+"నెలవారీ లావాదేవీలు", "ಮಾಸಿಕ ವಹಿವಾಟುಗಳು",
+"പ്രതിമാസ ഇടപാടുകൾ", "ਮਹੀਨਾਵਾਰ ਲੈਣ-ਦੇਣ",
+"ماہانہ لین دین", "ମାସିକ କାରବାର"
+),
+"checking_access" to arrayOf(
+"Checking notification access...",
+"नोटिफिकेशन अनुमति जाँची जा रही है...",
+"नोटिफिकेशन परवानगी तपासत आहे...",
+"નોટિફિકેશન ઍક્સેસ તપાસી રહ્યા છીએ...",
+"বিজ্ঞপ্তি অ্যাক্সেস পরীক্ষা করা হচ্ছে...",
+"அறிவிப்பு அனுமதி சரிபார்க்கப்படுகிறது...",
+"నోటిఫికేషన్ అనుమతిని తనిఖీ చేస్తోంది...",
+"ಅಧಿಸೂಚನೆ ಅನುಮತಿಯನ್ನು ಪರಿಶೀಲಿಸಲಾಗುತ್ತಿದೆ...",
+"അറിയിപ്പ് അനുമതി പരിശോധിക്കുന്നു...",
+"ਨੋਟੀਫਿਕੇਸ਼ਨ ਇਜਾਜ਼ਤ ਦੀ ਜਾਂਚ ਹੋ ਰਹੀ ਹੈ...",
+"نوٹیفکیشن کی اجازت چیک کی جا رہی ہے...",
+"ବିଜ୍ଞପ୍ତି ଅନୁମତି ଯାଞ୍ଚ ହେଉଛି..."
+),
+
+"clear_history_title" to arrayOf(
+"Clear Payment History?",
+"भुगतान इतिहास मिटाएँ?",
+"पेमेंट इतिहास साफ करायचा?",
+"ચુકવણી ઇતિહાસ સાફ કરવો છે?",
+"পেমেন্ট ইতিহাস মুছবেন?",
+"பரிவர்த்தனை வரலாற்றை அழிக்கவா?",
+"చెల్లింపు చరిత్రను తొలగించాలా?",
+"ಪಾವತಿ ಇತಿಹಾಸ ಅಳಿಸಬೇಕೇ?",
+"പേയ്മെന്റ് ചരിത്രം മായ്ക്കണോ?",
+"ਭੁਗਤਾਨ ਇਤਿਹਾਸ ਸਾਫ਼ ਕਰਨਾ ਹੈ?",
+"ادائیگی کی ہسٹری صاف کریں؟",
+"ପେମେଣ୍ଟ ଇତିହାସ ସଫା କରିବେ?"
+),
+
+"clear_history_message" to arrayOf(
+"This will permanently delete locally stored payment records.",
+"इससे फोन में सेव भुगतान रिकॉर्ड हमेशा के लिए मिट जाएँगे।",
+"यामुळे फोनमध्ये सेव्ह केलेले पेमेंट रेकॉर्ड कायमचे हटतील.",
+"આથી ફોનમાં સેવ કરેલા ચુકવણી રેકોર્ડ કાયમી કાઢી નાખવામાં આવશે.",
+"এতে ফোনে সংরক্ষিত পেমেন্ট রেকর্ড স্থায়ীভাবে মুছে যাবে।",
+"இதனால் சேமிக்கப்பட்ட பரிவர்த்தனை பதிவுகள் நிரந்தரமாக நீக்கப்படும்.",
+"ఇది ఫోన్‌లో సేవ్ చేసిన చెల్లింపు రికార్డులను శాశ్వతంగా తొలగిస్తుంది.",
+"ಇದು ಫೋನ್‌ನಲ್ಲಿ ಉಳಿಸಿದ ಪಾವತಿ ದಾಖಲೆಗಳನ್ನು ಶಾಶ್ವತವಾಗಿ ಅಳಿಸುತ್ತದೆ.",
+"ഇത് ഫോണിൽ സൂക്ഷിച്ച പേയ്മെന്റ് രേഖകൾ സ്ഥിരമായി ഇല്ലാതാക്കും.",
+"ਇਸ ਨਾਲ ਫੋਨ ਵਿੱਚ ਸੇਵ ਭੁਗਤਾਨ ਰਿਕਾਰਡ ਪੱਕੇ ਤੌਰ 'ਤੇ ਮਿਟ ਜਾਣਗੇ।",
+"اس سے فون میں محفوظ ادائیگی کے ریکارڈ مستقل طور پر حذف ہو جائیں گے۔",
+"ଏହା ଫୋନରେ ସଞ୍ଚିତ ପେମେଣ୍ଟ ରେକର୍ଡ ସ୍ଥାୟୀ ଭାବେ ହଟାଇଦେବ।"
+),
+
+"cancel" to arrayOf(
+"Cancel", "रद्द करें", "रद्द करा", "રદ કરો",
+"বাতিল", "ரத்துசெய்", "రద్దు చేయండి", "ರದ್ದುಮಾಡಿ",
+"റദ്ദാക്കുക", "ਰੱਦ ਕਰੋ", "منسوخ کریں", "ବାତିଲ କରନ୍ତୁ"
+),
+
+"clear" to arrayOf(
+"Clear", "मिटाएँ", "साफ करा", "સાફ કરો",
+"মুছুন", "அழிக்கவும்", "తొలగించండి", "ಅಳಿಸಿ",
+"മായ്ക്കുക", "ਸਾਫ਼ ਕਰੋ", "صاف کریں", "ସଫା କରନ୍ତୁ"
+),
+
+"history_cleared" to arrayOf(
+"Payment history cleared", "भुगतान इतिहास मिटा दिया गया",
+"पेमेंट इतिहास साफ केला", "ચુકવણી ઇતિહાસ સાફ થયો",
+"পেমেন্ট ইতিহাস মুছে ফেলা হয়েছে",
+"பரிவர்த்தனை வரலாறு அழிக்கப்பட்டது",
+"చెల్లింపు చరిత్ర తొలగించబడింది",
+"ಪಾವತಿ ಇತಿಹಾಸ ಅಳಿಸಲಾಗಿದೆ",
+"പേയ്മെന്റ് ചരിത്രം മായ്ച്ചു",
+"ਭੁਗਤਾਨ ਇਤਿਹਾਸ ਸਾਫ਼ ਕੀਤਾ ਗਿਆ",
+"ادائیگی کی ہسٹری صاف کر دی گئی",
+"ପେମେଣ୍ଟ ଇତିହାସ ସଫା ହୋଇଛି"
+)
+)
+
+private fun tr(key: String): String {  
+    val index = languageCodes.indexOf(  
+        prefs.getString("app_language", "en")  
+    ).coerceAtLeast(0)  
+
+    return translations[key]?.getOrNull(index) ?: key  
+}  
+
+override fun onCreate(savedInstanceState: Bundle?) {  
+super.onCreate(savedInstanceState)  
+
+window.statusBarColor = navy  
+window.navigationBarColor = navy  
+
+if (intent?.data != null) {  
+    handleAuthCallback(intent.data!!)  
+} else {  
+    loadAuthSession()  
+
+    if (authAccessToken != null) {  
+        refreshAuthSession { success ->  
+            runOnUiThread {  
+                if (success) {  
+                    createDashboard()  
+                } else {  
+                    createDashboard()  
+                }  
+            }  
+        }  
+    } else {  
+        createAuthScreen()  
+    }  
+}
+
+}
+
+override fun onNewIntent(intent: Intent) {  
+super.onNewIntent(intent)  
+setIntent(intent)  
+
+intent.data?.let {  
+    handleAuthCallback(it)  
+}  
+}  
+
+override fun onResume() {  
+    super.onResume()  
+
+    if (!showingSettings) {  
+        updateDashboard()  
+    }  
+}  
+
+private fun handleAuthCallback(uri: Uri) {  
+val fragment = uri.fragment ?: ""  
+val params = Uri.parse("https://callback.local/?$fragment")  
+
+val error = params.getQueryParameter("error_description")  
+    ?: params.getQueryParameter("error")  
+
+if (error != null) {  
+    runOnUiThread {  
+        Toast.makeText(  
+            this,  
+            "Verification failed: $error",  
+            Toast.LENGTH_LONG  
+        ).show()  
+        createAuthScreen()  
+    }  
+    return  
+}  
+
+val accessToken = params.getQueryParameter("access_token")  
+val refreshToken = params.getQueryParameter("refresh_token")  
+val type = params.getQueryParameter("type")  
+
+if (accessToken.isNullOrBlank() || refreshToken.isNullOrBlank()) {  
+    runOnUiThread {  
+        Toast.makeText(  
+            this,  
+            "Invalid authentication link. Please try again.",  
+            Toast.LENGTH_LONG  
+        ).show()  
+        createAuthScreen()  
+    }  
+    return  
+}  
+
+thread {  
+    try {  
+        val url = URL("$supabaseUrl/auth/v1/user")  
+        val connection = url.openConnection() as HttpURLConnection  
+
+        connection.requestMethod = "GET"  
+        connection.setRequestProperty("apikey", supabaseAnonKey)  
+        connection.setRequestProperty(  
+            "Authorization",  
+            "Bearer $accessToken"  
+        )  
+
+        val responseCode = connection.responseCode  
+
+        if (responseCode in 200..299) {  
+            val response = connection.inputStream  
+                .bufferedReader()  
+                .use { it.readText() }  
+
+            val user = JSONObject(response)  
+
+            authAccessToken = accessToken  
+            authRefreshToken = refreshToken  
+            authUserId = user.optString("id")  
+            currentUsername = user.optJSONObject("user_metadata")  
+                ?.optString("username")  
+
+            saveAuthSession()  
+
+            runOnUiThread {  
+                if (type == "recovery") {  
+                    createPasswordResetScreen()  
+                } else {  
+                    Toast.makeText(  
+                        this,  
+                        "Email verified successfully!",  
+                        Toast.LENGTH_LONG  
+                    ).show()  
+                    createDashboard()  
+                }  
+            }  
+        } else {  
+            runOnUiThread {  
+                Toast.makeText(  
+                    this,  
+                    "Authentication verification failed.",  
+                    Toast.LENGTH_LONG  
+                ).show()  
+                createAuthScreen()  
+            }  
+        }  
+
+        connection.disconnect()  
+
+    } catch (e: Exception) {  
+        runOnUiThread {  
+            Toast.makeText(  
+                this,  
+                "Connection error. Please try again.",  
+                Toast.LENGTH_LONG  
+            ).show()  
+        }  
+    }  
+}  
+}  
+
+private fun createDashboard() {  
+
+    showingSettings = false  
+
+    val root = LinearLayout(this).apply {  
+        orientation = LinearLayout.VERTICAL  
+        setBackgroundColor(pageBackground)  
+    }  
+
+    val scroll = ScrollView(this)  
+
+    val content = LinearLayout(this).apply {  
+        orientation = LinearLayout.VERTICAL  
+        setPadding(dp(17), dp(15), dp(17), dp(25))  
+    }  
+
+    val header = LinearLayout(this).apply {  
+        orientation = LinearLayout.VERTICAL  
+        gravity = Gravity.CENTER  
+        setPadding(dp(20), dp(27), dp(20), dp(27))  
+        background = gradient(navy, blue, 22)  
+    }  
+
+    header.addView(  
+        label("PAYALERT AI", 27f, Color.WHITE, true)  
+    )  
+
+    header.addView(  
+        label("VERSION 1.0", 11f, Color.WHITE, true)  
+    )  
+
+    header.addView(  
+        label(  
+            "SMART PAYMENT MONITORING",  
+            12f,  
+            Color.WHITE  
+        )  
+    )  
+
+    content.addView(header)  
+
+    content.addView(sectionTitle(tr("dashboard")))  
+
+    val actionRow = horizontalRow()  
+
+    val refreshButton = actionButton(  
+        "↻ " + tr("refresh") + " APP",  
+        blue  
+    )  
+
+    refreshButton.setOnClickListener {  
+        recreate()  
+    }  
+
+    val settingsButton = actionButton(  
+        "⚙ " + tr("settings"),  
+        navy  
+    )  
+
+    settingsButton.setOnClickListener {  
+        createSettingsScreen()  
+    }  
+
+    addWeightedCard(actionRow, refreshButton)  
+    addWeightedCard(actionRow, settingsButton)  
+
+    content.addView(actionRow)  
+    // Subscription Button
+
+val subscriptionButton = actionButton(
+"💎 SUBSCRIPTION PLANS",
+blue
+)
+
+subscriptionButton.setOnClickListener {
+createSubscriptionScreen()
+}
+
+content.addView(
+subscriptionButton,
+LinearLayout.LayoutParams(
+ViewGroup.LayoutParams.MATCH_PARENT,
+dp(48)
+).apply {
+setMargins(0, dp(12), 0, dp(5))
+}
+)
+
+val reportButton = actionButton(  
+        "📊 " + tr("reports"),  
+        green  
+    )  
+
+    reportButton.setOnClickListener {  
+        createReportsScreen()  
+    }  
+
+    content.addView(  
+        reportButton,  
+        LinearLayout.LayoutParams(  
+            ViewGroup.LayoutParams.MATCH_PARENT,  
+            dp(45)  
+        ).apply {  
+            setMargins(0, dp(12), 0, dp(5))  
+        }  
+    )  
+
+    content.addView(sectionTitle("Monitoring Status"))  
+
+    val statusCard = card()  
+
+    statusText = label(  
+        "Checking notification access...",  
+        14f,  
+        green,  
+        true  
+    )  
+
+    statusCard.addView(statusText)  
+
+    val accessButton = actionButton(  
+        tr("open_access"),  
+        blue  
+    )  
+
+    accessButton.setOnClickListener {  
+        startActivity(  
+            Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)  
+        )  
+    }  
+
+    statusCard.addView(accessButton)  
+    content.addView(statusCard)  
+
+    content.addView(sectionTitle(tr("total_payments")))  
+
+    totalText = label("₹0.00", 27f, navy, true)  
+
+    val totalCard = card()  
+    totalCard.addView(totalText)  
+    content.addView(totalCard)  
+
+    val receivedRow = horizontalRow()  
+
+    val receivedCard = smallCard()  
+    receivedCard.addView(  
+        label(tr("money_received"), 12f, mutedText, true)  
+    )  
+
+    receivedText = label("₹0.00", 19f, green, true)  
+    receivedCard.addView(receivedText)  
+
+    val sentCard = smallCard()  
+    sentCard.addView(  
+        label(tr("money_sent"), 12f, mutedText, true)  
+    )  
+
+    sentText = label("₹0.00", 19f, red, true)  
+    sentCard.addView(sentText)  
+
+    addWeightedCard(receivedRow, receivedCard)  
+    addWeightedCard(receivedRow, sentCard)  
+
+    content.addView(receivedRow)  
+
+    val todayRow = horizontalRow()  
+
+    val todayReceivedCard = smallCard()  
+    todayReceivedCard.addView(  
+        label(tr("today_received"), 12f, mutedText, true)  
+    )  
+
+    todayReceivedText = label("₹0.00", 18f, green, true)  
+    todayReceivedCard.addView(todayReceivedText)  
+
+    val todaySentCard = smallCard()  
+    todaySentCard.addView(  
+        label(tr("today_sent"), 12f, mutedText, true)  
+    )  
+
+    todaySentText = label("₹0.00", 18f, red, true)  
+    todaySentCard.addView(todaySentText)  
+
+    addWeightedCard(todayRow, todayReceivedCard)  
+    addWeightedCard(todayRow, todaySentCard)  
+
+    content.addView(todayRow)  
+
+    val countCard = card()  
+
+    countCard.addView(  
+        label(tr("total_transactions"), 13f, mutedText, true)  
+    )  
+
+    countText = label("0", 22f, blue, true)  
+    countCard.addView(countText)  
+
+    content.addView(countCard)  
+
+    content.addView(sectionTitle(tr("recent_transactions")))  
+
+    val historyCard = card()  
+
+    val historyRefresh = actionButton(  
+        "↻ " + tr("refresh"),  
+        blue  
+    )  
+
+    historyRefresh.setOnClickListener {  
+        updateDashboard()  
+    }  
+
+    historyCard.addView(historyRefresh)  
+
+    historyLayout = LinearLayout(this).apply {  
+        orientation = LinearLayout.VERTICAL  
+    }  
+
+    historyCard.addView(historyLayout)  
+    content.addView(historyCard)  
+
+    val clearButton = actionButton(  
+        tr("clear_history"),  
+        red  
+    )  
+
+    clearButton.setOnClickListener {  
+        AlertDialog.Builder(this)  
+            .setTitle("Clear Payment History?")  
+            .setMessage(  
+                "This will permanently delete locally stored payment records."  
+            )  
+            .setNegativeButton("Cancel", null)  
+            .setPositiveButton("Clear") { _, _ ->  
+                prefs.edit().remove("payments").apply()  
+                updateDashboard()  
+                Toast.makeText(  
+                    this,  
+                    "Payment history cleared",  
+                    Toast.LENGTH_SHORT  
+                ).show()  
+            }  
+            .show()  
+    }  
+
+    content.addView(  
+        clearButton,  
+        LinearLayout.LayoutParams(  
+            ViewGroup.LayoutParams.MATCH_PARENT,  
+            dp(45)  
+        ).apply {  
+            setMargins(0, dp(12), 0, dp(12))  
+        }  
+    )  
+
+    content.addView(  
+        label(  
+            "PAYALERT AI • SMART PAYMENT MONITORING",  
+            11f,  
+            mutedText,  
+            true  
+        ).apply {  
+            gravity = Gravity.CENTER  
+            setPadding(0, dp(15), 0, dp(10))  
+        }  
+    )  
+
+    scroll.addView(content)  
+    root.addView(  
+        scroll,  
+        LinearLayout.LayoutParams(  
+            ViewGroup.LayoutParams.MATCH_PARENT,  
+            ViewGroup.LayoutParams.MATCH_PARENT  
+        )  
+    )  
+
+    setContentView(root)  
+
+    updateDashboard()  
+}  
+
+
+private fun createSubscriptionScreen() {  
+
+val root = LinearLayout(this).apply {  
+    orientation = LinearLayout.VERTICAL  
+    setBackgroundColor(pageBackground)  
+}  
+
+val scroll = ScrollView(this)  
+
+val content = LinearLayout(this).apply {  
+    orientation = LinearLayout.VERTICAL  
+    setPadding(dp(17), dp(20), dp(17), dp(25))  
+}  
+
+val header = LinearLayout(this).apply {  
+    orientation = LinearLayout.VERTICAL  
+    gravity = Gravity.CENTER  
+    setPadding(dp(20), dp(25), dp(20), dp(25))  
+    background = gradient(navy, blue, 22)  
+}  
+
+header.addView(label("💎 PAYALERT AI", 25f, Color.WHITE, true))  
+header.addView(label("CHOOSE YOUR PLAN", 15f, Color.WHITE, true))  
+header.addView(label("Unlock Smart Payment Features", 12f, Color.WHITE))  
+
+content.addView(header)  
+content.addView(sectionTitle("Choose Billing Period"))  
+
+var yearlySelected = false  
+
+val billingText = label(  
+    "MONTHLY SUBSCRIPTION",  
+    16f,  
+    navy,  
+    true  
+)  
+
+val billingRow = horizontalRow()  
+
+val monthlyButton = actionButton("MONTHLY", blue)  
+val yearlyButton = actionButton("YEARLY 🔥", green)  
+
+addWeightedCard(billingRow, monthlyButton)  
+addWeightedCard(billingRow, yearlyButton)  
+
+content.addView(billingRow)  
+content.addView(billingText)  
+
+val statusText = label(  
+    "Loading subscription plans...",  
+    14f,  
+    navy,  
+    true  
+)  
+
+content.addView(statusText)  
+
+val plansContainer = LinearLayout(this).apply {  
+    orientation = LinearLayout.VERTICAL  
+}  
+
+content.addView(plansContainer)  
+
+var livePlans = JSONArray()  
+
+fun loadPlans() {  
+
+    plansContainer.removeAllViews()  
+
+    billingText.text = if (yearlySelected) {  
+        "YEARLY SUBSCRIPTION"  
+    } else {  
+        "MONTHLY SUBSCRIPTION"  
+    }  
+
+    if (livePlans.length() == 0) {  
+        statusText.text = "No active subscription plans available."  
+        return  
+    }  
+
+    statusText.text = "Choose your PayAlert AI plan"  
+
+    for (i in 0 until livePlans.length()) {  
+
+        val plan = livePlans.getJSONObject(i)  
+
+        val planId = plan.optString("id")  
+        val name = plan.optString("plan_name", "Plan")  
+
+        val monthly = plan.optDouble("monthly_price", 0.0)  
+        val yearly = plan.optDouble("yearly_price", 0.0)  
+
+        val offerEnabled = plan.optBoolean(  
+            "yearly_offer_enabled",  
+            false  
+        )  
+
+        val offerText = plan.optString(  
+            "offer_text",  
+            "SPECIAL YEARLY OFFER"  
+        )  
+
+        val price = if (yearlySelected) yearly else monthly  
+
+        val cardView = card()  
+        cardView.orientation = LinearLayout.VERTICAL  
+
+        cardView.addView(  
+            label(name, 21f, navy, true)  
+        )  
+
+        cardView.addView(  
+            label(  
+                if (yearlySelected) {  
+                    "₹${yearly.toLong()} / YEAR"  
+                } else {  
+                    "₹${monthly.toLong()} / MONTH"  
+                },  
+                25f,  
+                green,  
+                true  
+            )  
+        )  
+
+        if (yearlySelected && offerEnabled) {  
+
+            val savings = (monthly * 12) - yearly  
+
+            cardView.addView(  
+                label(  
+                    "🔥 $offerText",  
+                    13f,  
+                    green,  
+                    true  
+                )  
+            )  
+
+            if (savings > 0) {  
+                cardView.addView(  
+                    label(  
+                        "You Save ₹${savings.toLong()} per year!",  
+                        13f,  
+                        navy,  
+                        true  
+                    )  
+                )  
+            }  
+        }  
+
+        val subscribeButton = actionButton(  
+            "SUBSCRIBE NOW",  
+            blue  
+        )  
+
+        subscribeButton.setOnClickListener {  
+
+            android.widget.Toast.makeText(  
+                this@MainActivity,  
+                "$name selected. UPI payment setup is coming next.",  
+                android.widget.Toast.LENGTH_SHORT  
+            ).show()  
+        }  
+
+        cardView.addView(subscribeButton)  
+
+        plansContainer.addView(  
+            cardView,  
+            LinearLayout.LayoutParams(  
+                ViewGroup.LayoutParams.MATCH_PARENT,  
+                ViewGroup.LayoutParams.WRAP_CONTENT  
+            ).apply {  
+                setMargins(0, dp(10), 0, dp(10))  
+            }  
+        )  
+    }  
+}  
+
+monthlyButton.setOnClickListener {  
+    yearlySelected = false  
+    loadPlans()  
+}  
+
+yearlyButton.setOnClickListener {  
+    yearlySelected = true  
+    loadPlans()  
+}  
+
+val retryButton = actionButton(  
+    "RETRY LOADING PLANS",  
+    navy  
+)  
+
+retryButton.setOnClickListener {  
+    statusText.text = "Loading subscription plans..."  
+    plansContainer.removeAllViews()  
+
+    fetchSubscriptionPlans { result, error ->  
+
+        if (result != null) {  
+            livePlans = result  
+            loadPlans()  
+        } else {  
+            statusText.text =  
+"API ERROR: ${error ?: "Unknown error"}"  
+        }  
+    }  
+}  
+
+content.addView(retryButton)  
+
+val backButton = actionButton(  
+    "← BACK TO DASHBOARD",  
+    navy  
+)  
+
+backButton.setOnClickListener {  
+    createDashboard()  
+}  
+
+content.addView(backButton)  
+
+scroll.addView(content)  
+root.addView(scroll)  
+
+setContentView(root)  
+
+fetchSubscriptionPlans { result, error ->  
+
+    if (result != null) {  
+        livePlans = result  
+        loadPlans()  
+    } else {  
+        statusText.text =  
+"API ERROR: ${error ?: "Unknown error"}"  
+    }  
+}  
+}
+
+private fun fetchSubscriptionPlans(
+callback: (JSONArray?, String?) -> Unit
+) {
+
+Thread {  
+
+    var result: JSONArray? = null  
+    var errorMessage: String? = null  
+
+    var connection: java.net.HttpURLConnection? = null  
+
+    try {  
+
+        val url = java.net.URL(  
+            "https://twdmuluvntdxuvhkopyp.supabase.co/rest/v1/subscription_plans" +  
+            "?select=id,plan_code,plan_name,monthly_price,yearly_price,yearly_offer_enabled,offer_text,sort_order" +  
+            "&is_active=eq.true&order=sort_order.asc"  
+        )  
+
+        connection = url.openConnection()  
+            as java.net.HttpURLConnection  
+
+        connection.requestMethod = "GET"  
+        connection.connectTimeout = 15000  
+        connection.readTimeout = 15000  
+
+        connection.setRequestProperty(  
+            "apikey",  
+            "sb_publishable_54vGk5z4bpBA6KHt26NERA_X7cX8Cvd"  
+        )  
+
+        connection.setRequestProperty(  
+            "Accept",  
+            "application/json"  
+        )  
+
+        val responseCode = connection.responseCode  
+
+        if (responseCode == 200) {  
+
+            val response = connection.inputStream  
+                .bufferedReader()  
+                .use { it.readText() }  
+
+            result = JSONArray(response)  
+
+        } else {  
+
+            val errorBody = connection.errorStream  
+?.bufferedReader()  
+?.use { it.readText() }
+
+errorMessage = "HTTP $responseCode: ${errorBody ?: "Unknown error"}"
+}
+
+} catch (e: Exception) {  
+
+        errorMessage = e.message ?: "Connection failed"  
+
+    } finally {  
+
+        connection?.disconnect()  
+    }  
+
+    runOnUiThread {  
+        callback(result, errorMessage)  
+    }  
+
+}.start()
+
+}
+
+private fun updateDashboard() {  
+
+    if (!::historyLayout.isInitialized) return  
+
+    val enabledListeners =  
+        Settings.Secure.getString(  
+            contentResolver,  
+            "enabled_notification_listeners"  
+        )  
+
+    val monitoringActive =  
+        enabledListeners?.contains(packageName) == true  
+
+    statusText.text = if (monitoringActive) {  
+        tr("payment_monitoring")  
+    } else {  
+        tr("access_required")  
+    }  
+
+    statusText.setTextColor(  
+        if (monitoringActive) green else red  
+    )  
+
+    val payments = try {  
+        JSONArray(  
+            prefs.getString("payments", "[]") ?: "[]"  
+        )  
+    } catch (_: Exception) {  
+        JSONArray()  
+    }  
+
+    var total = 0.0  
+    var received = 0.0  
+    var sent = 0.0  
+    var todayReceived = 0.0  
+    var todaySent = 0.0  
+
+    val today = SimpleDateFormat(  
+        "dd-MM-yyyy",  
+        Locale.getDefault()  
+    ).format(Date())  
+
+    for (i in 0 until payments.length()) {  
+
+        val item = payments.optJSONObject(i) ?: continue  
+
+        val amount = item.optString("amount")  
+            .replace(",", "")  
+            .replace("₹", "")  
+            .toDoubleOrNull() ?: 0.0  
+
+        val type = item.optString("type")  
+        val date = item.optString("date")  
+
+        total += amount  
+
+        if (type == "INCOMING") {  
+            received += amount  
+
+            if (date.startsWith(today)) {  
+                todayReceived += amount  
+            }  
+        } else if (type == "OUTGOING") {  
+            sent += amount  
+
+            if (date.startsWith(today)) {  
+                todaySent += amount  
+            }  
+        }  
+    }  
+
+    totalText.text = currency(total)  
+    receivedText.text = currency(received)  
+    sentText.text = currency(sent)  
+    todayReceivedText.text = currency(todayReceived)  
+    todaySentText.text = currency(todaySent)  
+    countText.text = payments.length().toString()  
+
+    historyLayout.removeAllViews()  
+
+    if (payments.length() == 0) {  
+
+        val emptyCard = card()  
+
+        emptyCard.addView(  
+            label(  
+                tr("no_transactions"),  
+                16f,  
+                darkText,  
+                true  
+            )  
+        )  
+
+        emptyCard.addView(  
+            label(  
+                "Your payment notifications will appear here.",  
+                12f,  
+                mutedText  
+            )  
+        )  
+
+        historyLayout.addView(emptyCard)  
+        return  
+    }  
+
+    for (i in payments.length() - 1 downTo 0) {  
+
+        val item = payments.optJSONObject(i) ?: continue  
+
+        val type = item.optString("type")  
+        val app = item.optString("app", "Payment App")  
+        val amount = item.optString("amount")  
+        val date = item.optString("date")  
+        val reference = item.optString("reference")  
+
+        val incoming = type == "INCOMING"  
+
+        val transactionCard = card()  
+        val row = horizontalRow()  
+
+        val icon = label(  
+            if (incoming) "↓" else "↑",  
+            25f,  
+            if (incoming) green else red,  
+            true  
+        )  
+
+        row.addView(icon)  
+
+        val details = LinearLayout(this).apply {  
+            orientation = LinearLayout.VERTICAL  
+            setPadding(dp(12), 0, dp(5), 0)  
+        }  
+
+        details.addView(  
+            label(app, 14f, darkText, true)  
+        )  
+
+        details.addView(  
+            label(  
+                if (incoming) tr("money_received")  
+                else tr("money_sent"),  
+                12f,  
+                mutedText  
+            )  
+        )  
+
+        details.addView(  
+            label(date, 11f, mutedText)  
+        )  
+
+        if (reference.isNotBlank()) {  
+            details.addView(  
+                label(  
+                    "Ref: $reference",  
+                    10f,  
+                    mutedText  
+                )  
+            )  
+        }  
+
+        row.addView(  
+            details,  
+            LinearLayout.LayoutParams(  
+                0,  
+                ViewGroup.LayoutParams.WRAP_CONTENT,  
+                1f  
+            )  
+        )  
+
+        row.addView(  
+            label(  
+                (if (incoming) "+" else "-") + "₹" + amount,  
+                15f,  
+                if (incoming) green else red,  
+                true  
+            )  
+        )  
+
+        transactionCard.addView(row)  
+        historyLayout.addView(transactionCard)  
+    }  
+}  
+
+private fun createSettingsScreen() {  
+
+showingSettings = true  
+
+val root = LinearLayout(this).apply {  
+    orientation = LinearLayout.VERTICAL  
+    setPadding(dp(18), dp(18), dp(18), dp(20))  
+    setBackgroundColor(pageBackground)  
+}  
+
+val scrollView = ScrollView(this)  
+
+val content = LinearLayout(this).apply {  
+    orientation = LinearLayout.VERTICAL  
+    setPadding(0, 0, 0, dp(15))  
+}  
+
+// APP HEADER  
+content.addView(  
+    label("PAYALERT AI", 25f, navy, true)  
+)  
+
+content.addView(  
+    sectionTitle(tr("settings"))  
+)  
+
+// SMART PAYMENT ALERT SETTINGS  
+content.addView(  
+    sectionTitle("Smart Payment Alerts")  
+)  
+
+val soundCard = card()  
+
+soundCard.addView(  
+    label(  
+        "Incoming Payment Sound",  
+        15f,  
+        darkText,  
+        true  
+    )  
+)  
+
+val incomingSwitch = Switch(this).apply {  
+
+    text = tr("incoming_sound")  
+
+    isChecked = prefs.getBoolean(  
+        "incoming_sound_enabled",  
+        true  
+    )  
+
+    setOnCheckedChangeListener { _, checked ->  
+
+        prefs.edit()  
+            .putBoolean(  
+                "incoming_sound_enabled",  
+                checked  
+            )  
+            .apply()  
+    }  
+}  
+
+soundCard.addView(incomingSwitch)  
+
+soundCard.addView(  
+    label(  
+        "Outgoing Payment Sound",  
+        15f,  
+        darkText,  
+        true  
+    )  
+)  
+
+val outgoingSwitch = Switch(this).apply {  
+
+    text = tr("outgoing_sound")  
+
+    isChecked = prefs.getBoolean(  
+        "outgoing_sound_enabled",  
+        true  
+    )  
+
+    setOnCheckedChangeListener { _, checked ->  
+
+        prefs.edit()  
+            .putBoolean(  
+                "outgoing_sound_enabled",  
+                checked  
+            )  
+            .apply()  
+    }  
+}  
+
+soundCard.addView(outgoingSwitch)  
+
+content.addView(soundCard)  
+
+// LANGUAGE SETTINGS  
+content.addView(  
+    sectionTitle(tr("language"))  
+)  
+
+val languageCard = card()  
+
+languageCard.addView(  
+    label(  
+        "Select Your Preferred Language",  
+        15f,  
+        darkText,  
+        true  
+    )  
+)  
+
+val languageSpinner = Spinner(this)  
+
+languageSpinner.adapter = ArrayAdapter(  
+    this,  
+    android.R.layout.simple_spinner_dropdown_item,  
+    languageNames  
+)  
+
+val savedLanguage =  
+    prefs.getString("app_language", "en") ?: "en"  
+
+val selectedIndex =  
+    languageCodes.indexOf(savedLanguage).coerceAtLeast(0)  
+
+languageSpinner.setSelection(selectedIndex)  
+
+languageCard.addView(languageSpinner)  
+
+// APPLY LANGUAGE BUTTON  
+val applyButton = actionButton(  
+    tr("apply_language"),  
+    blue  
+)  
+
+applyButton.setOnClickListener {  
+
+    val selectedPosition =  
+        languageSpinner.selectedItemPosition  
+
+    if (selectedPosition in languageCodes.indices) {  
+
+        val selectedCode =  
+            languageCodes[selectedPosition]  
+
+        prefs.edit()  
+            .putString("app_language", selectedCode)  
+            .apply()  
+
+        Toast.makeText(  
+            this,  
+            "Language updated successfully",  
+            Toast.LENGTH_SHORT  
+        ).show()  
+
+        createDashboard()  
+    }  
+}  
+
+languageCard.addView(applyButton)  
+
+content.addView(languageCard)  
+
+// BACK TO DASHBOARD  
+val backButton = actionButton(  
+    tr("back_dashboard"),  
+    navy  
+)  
+
+backButton.setOnClickListener {  
+    createDashboard()  
+}  
+
+content.addView(  
+    backButton,  
+    LinearLayout.LayoutParams(  
+        ViewGroup.LayoutParams.MATCH_PARENT,  
+        dp(48)  
+    ).apply {  
+        setMargins(  
+            0,  
+            dp(20),  
+            0,  
+            0  
+        )  
+    }  
+)  
+
+scrollView.addView(content)  
+
+root.addView(  
+    scrollView,  
+    LinearLayout.LayoutParams(  
+        ViewGroup.LayoutParams.MATCH_PARENT,  
+        0,  
+        1f  
+    )  
+)  
+
+setContentView(root)
+
+}
+
+private fun createReportsScreen() {  
+
+    showingSettings = true  
+
+    val root = LinearLayout(this).apply {  
+        orientation = LinearLayout.VERTICAL  
+        setBackgroundColor(pageBackground)  
+    }  
+
+    val scroll = ScrollView(this)  
+
+    val content = LinearLayout(this).apply {  
+        orientation = LinearLayout.VERTICAL  
+        setPadding(dp(17), dp(18), dp(17), dp(25))  
+    }  
+
+    content.addView(  
+        label("PAYALERT AI", 24f, navy, true)  
+    )  
+
+    content.addView(sectionTitle(tr("reports")))  
+
+    val payments = try {  
+        JSONArray(  
+            prefs.getString("payments", "[]") ?: "[]"  
+        )  
+    } catch (_: Exception) {  
+        JSONArray()  
+    }  
+
+    val formatter = SimpleDateFormat(  
+        "dd-MM-yyyy hh:mm a",  
+        Locale.getDefault()  
+    )  
+
+    val now = Calendar.getInstance()  
+
+    val todayStart = Calendar.getInstance().apply {  
+        set(Calendar.HOUR_OF_DAY, 0)  
+        set(Calendar.MINUTE, 0)  
+        set(Calendar.SECOND, 0)  
+        set(Calendar.MILLISECOND, 0)  
+    }  
+
+    val weekStart = Calendar.getInstance().apply {  
+        set(Calendar.DAY_OF_WEEK, firstDayOfWeek)  
+        set(Calendar.HOUR_OF_DAY, 0)  
+        set(Calendar.MINUTE, 0)  
+        set(Calendar.SECOND, 0)  
+        set(Calendar.MILLISECOND, 0)  
+    }  
+
+    if (weekStart.after(now)) {  
+        weekStart.add(Calendar.DAY_OF_MONTH, -7)  
+    }  
+
+    val monthStart = Calendar.getInstance().apply {  
+        set(Calendar.DAY_OF_MONTH, 1)  
+        set(Calendar.HOUR_OF_DAY, 0)  
+        set(Calendar.MINUTE, 0)  
+        set(Calendar.SECOND, 0)  
+        set(Calendar.MILLISECOND, 0)  
+    }  
+
+    var dailyIn = 0.0  
+    var dailyOut = 0.0  
+    var weeklyIn = 0.0  
+    var weeklyOut = 0.0  
+    var monthlyIn = 0.0  
+    var monthlyOut = 0.0  
+
+    var dailyCount = 0  
+    var weeklyCount = 0  
+    var monthlyCount = 0  
+
+    for (i in 0 until payments.length()) {  
+
+        val item = payments.optJSONObject(i) ?: continue  
+
+        val amount = item.optString("amount")  
+            .replace(",", "")  
+            .replace("₹", "")  
+            .toDoubleOrNull() ?: 0.0  
+
+        val type = item.optString("type")  
+
+        val date = try {  
+            formatter.parse(item.optString("date"))  
+        } catch (_: Exception) {  
+            null  
+        } ?: continue  
+
+        val time = date.time  
+
+        val incoming = type == "INCOMING"  
+
+        if (time >= todayStart.timeInMillis) {  
+            dailyCount++  
+
+            if (incoming) dailyIn += amount  
+            else dailyOut += amount  
+        }  
+
+        if (time >= weekStart.timeInMillis) {  
+            weeklyCount++  
+
+            if (incoming) weeklyIn += amount  
+            else weeklyOut += amount  
+        }  
+
+        if (time >= monthStart.timeInMillis) {  
+            monthlyCount++  
+
+            if (incoming) monthlyIn += amount  
+            else monthlyOut += amount  
+        }  
+    }  
+
+    content.addView(sectionTitle(tr("daily_report")))
+
+addReportCard(content, tr("today_received"), dailyIn, green)
+addReportCard(content, tr("today_sent"), dailyOut, red)
+
+content.addView(
+reportCountCard(tr("today_transactions"), dailyCount)
+)
+
+content.addView(sectionTitle(tr("weekly_report")))
+
+addReportCard(content, tr("weekly_received"), weeklyIn, green)
+addReportCard(content, tr("weekly_sent"), weeklyOut, red)
+
+content.addView(
+reportCountCard(tr("weekly_transactions"), weeklyCount)
+)
+
+content.addView(sectionTitle(tr("monthly_report")))
+
+addReportCard(content, tr("monthly_received"), monthlyIn, green)
+addReportCard(content, tr("monthly_sent"), monthlyOut, red)
+
+content.addView(
+reportCountCard(tr("monthly_transactions"), monthlyCount)
+)
+
+val backButton = actionButton(  
+        "← BACK TO DASHBOARD",  
+        navy  
+    )  
+
+    backButton.setOnClickListener {  
+        createDashboard()  
+    }  
+
+    content.addView(  
+        backButton,  
+        LinearLayout.LayoutParams(  
+            ViewGroup.LayoutParams.MATCH_PARENT,  
+            dp(48)  
+        ).apply {  
+            setMargins(0, dp(20), 0, 0)  
+        }  
+    )  
+
+    scroll.addView(content)  
+
+    root.addView(  
+        scroll,  
+        LinearLayout.LayoutParams(  
+            ViewGroup.LayoutParams.MATCH_PARENT,  
+            ViewGroup.LayoutParams.MATCH_PARENT  
+        )  
+    )  
+
+    setContentView(root)  
+}  
+
+private fun addReportCard(  
+    parent: LinearLayout,  
+    title: String,  
+    amount: Double,  
+    color: Int  
+) {  
+
+    val reportCard = card()  
+
+    reportCard.addView(  
+        label(title, 13f, mutedText, true)  
+    )  
+
+    reportCard.addView(  
+        label(currency(amount), 21f, color, true)  
+    )  
+
+    parent.addView(reportCard)  
+}  
+
+private fun reportCountCard(  
+    title: String,  
+    count: Int  
+): LinearLayout {  
+
+    val reportCard = card()  
+
+    val row = horizontalRow()  
+
+    row.addView(  
+        label(title, 13f, mutedText, true),  
+        LinearLayout.LayoutParams(  
+            0,  
+            ViewGroup.LayoutParams.WRAP_CONTENT,  
+            1f  
+        )  
+    )  
+
+    row.addView(  
+        label(count.toString(), 22f, blue, true)  
+    )  
+
+    reportCard.addView(row)  
+
+    return reportCard  
+}  
+
+private fun label(  
+    textValue: String,  
+    size: Float,  
+    color: Int,  
+    bold: Boolean = false  
+): TextView {  
+
+    return TextView(this).apply {  
+        text = textValue  
+        textSize = size  
+        setTextColor(color)  
+
+        if (bold) {  
+            setTypeface(null, Typeface.BOLD)  
+        }  
+    }  
+}  
+
+private fun sectionTitle(textValue: String): TextView {  
+
+    return label(  
+        textValue,  
+        19f,  
+        darkText,  
+        true  
+    ).apply {  
+        setPadding(dp(2), dp(23), dp(2), dp(10))  
+    }  
+}  
+
+private fun card(): LinearLayout {  
+
+    return LinearLayout(this).apply {  
+
+        orientation = LinearLayout.VERTICAL  
+
+        setPadding(  
+            dp(17),  
+            dp(17),  
+            dp(17),  
+            dp(17)  
+        )  
+
+        background = rounded(Color.WHITE, 19)  
+        elevation = dp(2).toFloat()  
+
+        val params = LinearLayout.LayoutParams(  
+            ViewGroup.LayoutParams.MATCH_PARENT,  
+            ViewGroup.LayoutParams.WRAP_CONTENT  
+        )  
+
+        params.setMargins(0, dp(6), 0, dp(9))  
+        layoutParams = params  
+    }  
+}  
+
+private fun smallCard(): LinearLayout {  
+
+    return LinearLayout(this).apply {  
+
+        orientation = LinearLayout.VERTICAL  
+
+        setPadding(  
+            dp(14),  
+            dp(17),  
+            dp(14),  
+            dp(17)  
+        )  
+
+        background = rounded(Color.WHITE, 18)  
+        elevation = dp(2).toFloat()  
+
+        layoutParams = LinearLayout.LayoutParams(  
+            0,  
+            ViewGroup.LayoutParams.WRAP_CONTENT,  
+            1f  
+        )  
+    }  
+}  
+
+private fun horizontalRow(): LinearLayout {  
+
+    return LinearLayout(this).apply {  
+        orientation = LinearLayout.HORIZONTAL  
+        gravity = Gravity.CENTER_VERTICAL  
+    }  
+}  
+
+private fun addWeightedCard(  
+    row: LinearLayout,  
+    view: View  
+) {  
+
+    val params = LinearLayout.LayoutParams(  
+        0,  
+        ViewGroup.LayoutParams.WRAP_CONTENT,  
+        1f  
+    )  
+
+    params.setMargins(dp(4), 0, dp(4), 0)  
+
+    row.addView(view, params)  
+}  
+
+private fun actionButton(  
+    textValue: String,  
+    color: Int  
+): TextView {  
+
+    return TextView(this).apply {  
+
+        text = textValue  
+        textSize = 11f  
+        setTextColor(Color.WHITE)  
+        setTypeface(null, Typeface.BOLD)  
+        gravity = Gravity.CENTER  
+
+        setPadding(  
+            dp(13),  
+            dp(12),  
+            dp(13),  
+            dp(12)  
+        )  
+
+        background = rounded(color, 12)  
+
+        isClickable = true  
+        isFocusable = true  
+    }  
+}  
+
+private fun rounded(  
+    color: Int,  
+    radius: Int  
+): GradientDrawable {  
+
+    return GradientDrawable().apply {  
+        setColor(color)  
+        cornerRadius = dp(radius).toFloat()  
+    }  
+}  
+
+private fun gradient(  
+    startColor: Int,  
+    endColor: Int,  
+    radius: Int  
+): GradientDrawable {  
+
+    return GradientDrawable(  
+        GradientDrawable.Orientation.LEFT_RIGHT,  
+        intArrayOf(startColor, endColor)  
+    ).apply {  
+        cornerRadius = dp(radius).toFloat()  
+    }  
+}  
+
+private fun currency(value: Double): String {  
+
+    return "₹" + String.format(  
+        Locale.US,  
+        "%,.2f",  
+        value  
+    )  
+}  
+
+private fun dp(value: Int): Int {  
+
+    return (  
+        value * resources.displayMetrics.density  
+    ).toInt()  
+}  
+
+@Deprecated("Deprecated in Android")  
+override fun onBackPressed() {  
+
+    if (showingSettings) {  
+        createDashboard()  
+    } else {  
+        super.onBackPressed()  
+    }  
+}
 
-    private val supabaseUrl =
-        "https://twdmuluvntdxuvhkopyp.supabase.co"
-
-    private val supabaseAnonKey =
-        "sb_publishable_54vGk5z4bpBA6KHt26NERA_X7cX8Cvd"
-
-    private val navy = Color.rgb(12, 22, 48)
-    private val blue = Color.rgb(40, 110, 230)
-    private val green = Color.rgb(20, 170, 100)
-    private val red = Color.rgb(220, 65, 65)
-    private val white = Color.WHITE
-    private val light = Color.rgb(242, 246, 252)
-
-    private val prefs by lazy {
-        getSharedPreferences("PayAlertAI", Context.MODE_PRIVATE)
-    }
-
-    private var authAccessToken: String? = null
-    private var authRefreshToken: String? = null
-    private var authUserId: String? = null
-    private var currentUsername = ""
-
-    private var showingAuthScreen = false
-    private var showingSettings = false
-    private var currentPage = "home"
-
-    private lateinit var root: LinearLayout
-    private lateinit var content: LinearLayout
-
-    private val languages = listOf(
-        "English", "Hindi", "Marathi", "Gujarati",
-        "Bengali", "Tamil", "Telugu", "Kannada",
-        "Malayalam", "Punjabi", "Odia", "Urdu"
-    )
-
-    private val languageCodes = listOf(
-        "en", "hi", "mr", "gu", "bn", "ta",
-        "te", "kn", "ml", "pa", "or", "ur"
-    )
-
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-
-        window.statusBarColor = navy
-        window.navigationBarColor = navy
-
-        if (intent?.data != null) {
-            handleAuthCallback(intent.data!!)
-            return
-        }
-
-        loadAuthSession()
-
-        if (!authAccessToken.isNullOrEmpty()) {
-            refreshAuthSession { success, _ ->
-                if (success) createDashboard()
-                else createAuthScreen()
-            }
-        } else {
-            createAuthScreen()
-        }
-    }
-
-    // ---------------- SESSION ----------------
-
-    private fun saveAuthSession() {
-        prefs.edit()
-            .putString("auth_access_token", authAccessToken)
-            .putString("auth_refresh_token", authRefreshToken)
-            .putString("auth_user_id", authUserId)
-            .putString("current_username", currentUsername)
-            .apply()
-    }
-
-    private fun loadAuthSession() {
-        authAccessToken = prefs.getString("auth_access_token", null)
-        authRefreshToken = prefs.getString("auth_refresh_token", null)
-        authUserId = prefs.getString("auth_user_id", null)
-        currentUsername = prefs.getString("current_username", "") ?: ""
-    }
-
-    private fun clearAuthSession() {
-        authAccessToken = null
-        authRefreshToken = null
-        authUserId = null
-        currentUsername = ""
-
-        prefs.edit()
-            .remove("auth_access_token")
-            .remove("auth_refresh_token")
-            .remove("auth_user_id")
-            .remove("current_username")
-            .apply()
-    }
-
-    private fun refreshAuthSession(callback: (Boolean, String) -> Unit) {
-        val refresh = authRefreshToken
-
-        if (refresh.isNullOrEmpty()) {
-            callback(false, "Please login again.")
-            return
-        }
-
-        thread {
-            try {
-                val result = request(
-                    "$supabaseUrl/auth/v1/token?grant_type=refresh_token",
-                    "POST",
-                    JSONObject().put("refresh_token", refresh).toString(),
-                    false
-                )
-
-                if (result.optString("access_token").isNotEmpty()) {
-                    authAccessToken = result.optString("access_token")
-                    authRefreshToken = result.optString("refresh_token")
-                    authUserId = result.optJSONObject("user")
-                        ?.optString("id", authUserId)
-
-                    saveAuthSession()
-
-                    runOnUiThread {
-                        callback(true, "Session refreshed.")
-                    }
-                } else {
-                    clearAuthSession()
-                    runOnUiThread {
-                        callback(false, "Session expired. Please login.")
-                    }
-                }
-            } catch (e: Exception) {
-                runOnUiThread {
-                    callback(false, "Network error. Please try again.")
-                }
-            }
-        }
-    }
-
-    // ---------------- HTTP ----------------
-
-    private fun request(
-        endpoint: String,
-        method: String = "GET",
-        body: String? = null,
-        useUserToken: Boolean = true
-    ): JSONObject {
-
-        val connection = URL(endpoint).openConnection() as HttpURLConnection
-
-        connection.requestMethod = method
-        connection.connectTimeout = 15000
-        connection.readTimeout = 15000
-        connection.setRequestProperty("apikey", supabaseAnonKey)
-        connection.setRequestProperty("Content-Type", "application/json")
-        connection.setRequestProperty("Accept", "application/json")
-
-        val token = if (useUserToken) authAccessToken else null
-
-        connection.setRequestProperty(
-            "Authorization",
-            "Bearer ${token ?: supabaseAnonKey}"
-        )
-
-        if (body != null) {
-            connection.doOutput = true
-            OutputStreamWriter(connection.outputStream).use {
-                it.write(body)
-                it.flush()
-            }
-        }
-
-        val code = connection.responseCode
-
-        val stream = if (code in 200..299) {
-            connection.inputStream
-        } else {
-            connection.errorStream
-        }
-
-        val response = stream?.bufferedReader()?.use {
-            it.readText()
-        } ?: "{}"
-
-        connection.disconnect()
-
-        return try {
-            JSONObject(response)
-        } catch (_: Exception) {
-            JSONObject().put("response", response)
-        }
-    }
-
-    private fun callEdgeFunction(
-        functionName: String,
-        data: JSONObject,
-        callback: (JSONObject) -> Unit
-    ) {
-        thread {
-            try {
-                val result = request(
-                    "$supabaseUrl/functions/v1/$functionName",
-                    "POST",
-                    data.toString(),
-                    false
-                )
-
-                runOnUiThread {
-                    callback(result)
-                }
-            } catch (e: Exception) {
-                runOnUiThread {
-                    callback(
-                        JSONObject().put(
-                            "error",
-                            "Network error. Please try again."
-                        )
-                    )
-                }
-            }
-        }
-    }
-
-    // ---------------- AUTH CALLBACK ----------------
-
-    private fun handleAuthCallback(uri: Uri) {
-        val fragment = uri.fragment ?: ""
-
-        val values = fragment.split("&").associate {
-            val parts = it.split("=", limit = 2)
-            parts[0] to (parts.getOrNull(1) ?: "")
-        }
-
-        authAccessToken = values["access_token"]
-        authRefreshToken = values["refresh_token"]
-
-        if (authAccessToken.isNullOrEmpty()) {
-            createAuthScreen()
-            toast("Authentication link is invalid or expired.")
-            return
-        }
-
-        thread {
-            try {
-                val result = request(
-                    "$supabaseUrl/auth/v1/user",
-                    "GET",
-                    null,
-                    true
-                )
-
-                authUserId = result.optString("id")
-                saveAuthSession()
-
-                runOnUiThread {
-                    if (values["type"] == "recovery") {
-                        createPasswordResetScreen()
-                    } else {
-                        createDashboard()
-                        toast("Email verification successful.")
-                    }
-                }
-            } catch (e: Exception) {
-                runOnUiThread {
-                    createAuthScreen()
-                    toast("Unable to verify link. Please try again.")
-                }
-            }
-        }
-    }
-
-    // ---------------- AUTH SCREEN ----------------
-
-    private fun createAuthScreen() {
-        showingAuthScreen = true
-        showingSettings = false
-        currentPage = "login"
-
-        page()
-
-        heading("PAYALERT AI")
-        subtitle("Smart Payment Monitoring")
-
-        addSpace(25)
-
-        button("LOGIN", blue) {
-            createLoginForm()
-        }
-
-        button("CREATE ACCOUNT", green) {
-            createSignupForm()
-        }
-
-        button("FORGOT PASSWORD", navy) {
-            createForgotPasswordScreen()
-        }
-    }
-
-    private fun createLoginForm() {
-        showingAuthScreen = true
-        currentPage = "login"
-
-        page()
-        heading("LOGIN")
-
-        val username = input("Username")
-        val password = input("Password", true)
-
-        button("LOGIN NOW", blue) {
-            val u = username.text.toString().trim()
-            val p = password.text.toString()
-
-            if (!u.matches(Regex("^[A-Za-z0-9_]{3,20}$")) ||
-                p.isEmpty()
-            ) {
-                toast("Enter valid username and password.")
-                return@button
-            }
-
-            loading(true)
-
-            callEdgeFunction(
-                "username-login",
-                JSONObject()
-                    .put("username", u)
-                    .put("password", p)
-            ) { result ->
-                loading(false)
-
-                val access = result.optString("access_token")
-
-                if (access.isNotEmpty()) {
-                    authAccessToken = access
-                    authRefreshToken = result.optString("refresh_token")
-                    authUserId = result.optJSONObject("user")
-                        ?.optString("id")
-                    currentUsername = u
-
-                    saveAuthSession()
-                    createDashboard()
-                    toast("Login successful.")
-                } else {
-                    toast(
-                        result.optString(
-                            "error",
-                            "Login failed. Check your details."
-                        )
-                    )
-                }
-            }
-        }
-
-        button("CREATE ACCOUNT", green) {
-            createSignupForm()
-        }
-
-        button("FORGOT PASSWORD", navy) {
-            createForgotPasswordScreen()
-        }
-
-        button("BACK", red) {
-            createAuthScreen()
-        }
-    }
-
-    private fun createSignupForm() {
-        showingAuthScreen = true
-        currentPage = "signup"
-
-        page()
-        heading("CREATE ACCOUNT")
-
-        val username = input("Username (3-20 characters)")
-        val email = input("Email Address")
-        val password = input("Password (minimum 8 characters)", true)
-        val confirm = input("Confirm Password", true)
-
-        button("CREATE ACCOUNT", green) {
-            val u = username.text.toString().trim()
-            val e = email.text.toString().trim()
-            val p = password.text.toString()
-            val c = confirm.text.toString()
-
-            if (!u.matches(Regex("^[A-Za-z0-9_]{3,20}$"))) {
-                toast("Username must be 3-20 letters, numbers or underscore.")
-                return@button
-            }
-
-            if (!android.util.Patterns.EMAIL_ADDRESS.matcher(e).matches()) {
-                toast("Enter a valid email address.")
-                return@button
-            }
-
-            if (p.length < 8) {
-                toast("Password must contain at least 8 characters.")
-                return@button
-            }
-
-            if (p != c) {
-                toast("Passwords do not match.")
-                return@button
-            }
-
-            loading(true)
-
-            callEdgeFunction(
-                "username-signup",
-                JSONObject()
-                    .put("username", u)
-                    .put("email", e)
-                    .put("password", p)
-            ) { result ->
-                loading(false)
-
-                if (result.has("error")) {
-                    toast(result.optString("error"))
-                } else {
-                    AlertDialog.Builder(this)
-                        .setTitle("PayAlert AI")
-                        .setMessage(
-                            "Account created. Please verify your email using the verification link sent to your registered email address."
-                        )
-                        .setPositiveButton("OK") { _, _ ->
-                            createLoginForm()
-                        }
-                        .show()
-                }
-            }
-        }
-
-        button("BACK TO LOGIN", navy) {
-            createLoginForm()
-        }
-    }
-
-    private fun createForgotPasswordScreen() {
-        showingAuthScreen = true
-        currentPage = "forgot"
-
-        page()
-        heading("FORGOT PASSWORD")
-
-        val username = input("Enter your username")
-
-        button("SEND RESET LINK", blue) {
-            val u = username.text.toString().trim()
-
-            if (u.isEmpty()) {
-                toast("Enter your username.")
-                return@button
-            }
-
-            loading(true)
-
-            callEdgeFunction(
-                "username-forgot-password",
-                JSONObject().put("username", u)
-            ) { result ->
-                loading(false)
-
-                AlertDialog.Builder(this)
-                    .setTitle("PayAlert AI")
-                    .setMessage(
-                        result.optString(
-                            "message",
-                            "If the account exists, a password reset link will be sent to its registered email."
-                        )
-                    )
-                    .setPositiveButton("OK") { _, _ ->
-                        createLoginForm()
-                    }
-                    .show()
-            }
-        }
-
-        button("BACK TO LOGIN", navy) {
-            createLoginForm()
-        }
-    }
-
-    private fun createPasswordResetScreen() {
-        showingAuthScreen = true
-        currentPage = "reset"
-
-        page()
-        heading("CREATE NEW PASSWORD")
-
-        val password = input("New Password", true)
-        val confirm = input("Confirm New Password", true)
-
-        button("UPDATE PASSWORD", green) {
-            val p = password.text.toString()
-            val c = confirm.text.toString()
-
-            if (p.length < 8 || p != c) {
-                toast("Check your password. Minimum 8 characters required.")
-                return@button
-            }
-
-            thread {
-                try {
-                    val result = request(
-                        "$supabaseUrl/auth/v1/user",
-                        "PUT",
-                        JSONObject().put("password", p).toString(),
-                        true
-                    )
-
-                    runOnUiThread {
-                        if (result.has("id")) {
-                            clearAuthSession()
-                            createLoginForm()
-                            toast("Password updated successfully.")
-                        } else {
-                            toast("Password update failed. Try again.")
-                        }
-                    }
-                } catch (e: Exception) {
-                    runOnUiThread {
-                        toast("Network error.")
-                    }
-                }
-            }
-        }
-    }
-
-    // ---------------- DASHBOARD ----------------
-
-    private fun createDashboard() {
-        showingAuthScreen = false
-        showingSettings = false
-        currentPage = "home"
-
-        page()
-
-        heading("PAYALERT AI")
-        subtitle("Welcome, $currentUsername")
-        addSpace(10)
-
-        card("PAYMENT MONITORING") {
-            text("Monitor incoming and outgoing payment notifications.")
-            text("Notification access is required for automatic detection.")
-        }
-
-        val payments = getPayments()
-
-        val incoming = payments.filter {
-            it.optString("type").equals("received", true) ||
-                it.optString("type").equals("incoming", true)
-        }
-
-        val outgoing = payments.filter {
-            it.optString("type").equals("sent", true) ||
-                it.optString("type").equals("outgoing", true)
-        }
-
-        val totalIncoming = incoming.sumOf {
-            it.optDouble("amount", 0.0)
-        }
-
-        val totalOutgoing = outgoing.sumOf {
-            it.optDouble("amount", 0.0)
-        }
-
-        card("TOTAL TRANSACTIONS") {
-            text(payments.length().toString(), 27, blue)
-        }
-
-        card("TOTAL RECEIVED") {
-            text("₹${"%.2f".format(totalIncoming)}", 24, green)
-        }
-
-        card("TOTAL SENT") {
-            text("₹${"%.2f".format(totalOutgoing)}", 24, red)
-        }
-
-        button("PAYMENT HISTORY", blue) {
-            createHistoryScreen()
-        }
-
-        button("REPORTS & ANALYTICS", green) {
-            createReportsScreen()
-        }
-
-        button("SUBSCRIPTION PLANS", navy) {
-            createSubscriptionScreen()
-        }
-
-        button("SETTINGS", navy) {
-            createSettingsScreen()
-        }
-
-        button("ADMIN PANEL", blue) {
-            checkAdminAccess()
-        }
-
-        button("REFRESH DASHBOARD", green) {
-            createDashboard()
-        }
-
-        button("LOGOUT", red) {
-            AlertDialog.Builder(this)
-                .setTitle("PayAlert AI")
-                .setMessage("Are you sure you want to logout?")
-                .setNegativeButton("CANCEL", null)
-                .setPositiveButton("LOGOUT") { _, _ ->
-                    clearAuthSession()
-                    createAuthScreen()
-                    toast("Logout successful.")
-                }
-                .show()
-        }
-    }
-
-    // ---------------- PAYMENT HISTORY ----------------
-
-    private fun getPayments(): JSONArray {
-        val raw = prefs.getString("payments", "[]") ?: "[]"
-
-        return try {
-            JSONArray(raw)
-        } catch (_: Exception) {
-            JSONArray()
-        }
-    }
-
-    private fun savePayments(data: JSONArray) {
-        prefs.edit()
-            .putString("payments", data.toString())
-            .apply()
-    }
-
-    private fun createHistoryScreen() {
-        currentPage = "history"
-        page()
-
-        heading("PAYMENT HISTORY")
-
-        val payments = getPayments()
-
-        if (payments.length() == 0) {
-            text("No payment records found.", 16, Color.GRAY)
-        }
-
-        for (i in payments.length() - 1 downTo 0) {
-            val p = payments.optJSONObject(i) ?: continue
-
-            card("₹${p.optString("amount", "0")}") {
-                text("Type: ${p.optString("type")}")
-                text("App: ${p.optString("app")}")
-                text("Date: ${p.optString("date")}")
-                text("Reference: ${p.optString("reference")}")
-            }
-        }
-
-        button("CLEAR HISTORY", red) {
-            AlertDialog.Builder(this)
-                .setTitle("Clear Payment History")
-                .setMessage("Delete all locally saved payment records?")
-                .setNegativeButton("CANCEL", null)
-                .setPositiveButton("DELETE") { _, _ ->
-                    savePayments(JSONArray())
-                    createHistoryScreen()
-                }
-                .show()
-        }
-
-        button("BACK TO DASHBOARD", navy) {
-            createDashboard()
-        }
-    }
-
-    // ---------------- REPORTS ----------------
-
-    private fun createReportsScreen() {
-        currentPage = "reports"
-        page()
-
-        heading("REPORTS & ANALYTICS")
-
-        val payments = getPayments()
-
-        val today = java.text.SimpleDateFormat(
-            "yyyy-MM-dd",
-            java.util.Locale.getDefault()
-        ).format(java.util.Date())
-
-        var dailyCount = 0
-        var weeklyCount = 0
-        var monthlyCount = 0
-        var dailyAmount = 0.0
-        var weeklyAmount = 0.0
-        var monthlyAmount = 0.0
-
-        val calendar = java.util.Calendar.getInstance()
-        val month = calendar.get(java.util.Calendar.MONTH)
-        val year = calendar.get(java.util.Calendar.YEAR)
-
-        val weekCalendar = calendar.clone() as java.util.Calendar
-        weekCalendar.add(java.util.Calendar.DAY_OF_YEAR, -6)
-
-        for (i in 0 until payments.length()) {
-            val p = payments.optJSONObject(i) ?: continue
-            val date = p.optString("date")
-            val amount = p.optDouble("amount", 0.0)
-
-            if (date.startsWith(today)) {
-                dailyCount++
-                dailyAmount += amount
-            }
-
-            try {
-                val parsed = java.text.SimpleDateFormat(
-                    "yyyy-MM-dd",
-                    java.util.Locale.getDefault()
-                ).parse(date.take(10))
-
-                if (parsed != null) {
-                    val transactionCalendar =
-                        java.util.Calendar.getInstance()
-
-                    transactionCalendar.time = parsed
-
-                    if (!transactionCalendar.before(weekCalendar)) {
-                        weeklyCount++
-                        weeklyAmount += amount
-                    }
-
-                    if (
-                        transactionCalendar.get(java.util.Calendar.MONTH) == month &&
-                        transactionCalendar.get(java.util.Calendar.YEAR) == year
-                    ) {
-                        monthlyCount++
-                        monthlyAmount += amount
-                    }
-                }
-            } catch (_: Exception) {
-            }
-        }
-
-        card("DAILY REPORT") {
-            text("Transactions: $dailyCount")
-            text("Amount: ₹${"%.2f".format(dailyAmount)}")
-        }
-
-        card("LAST 7 DAYS REPORT") {
-            text("Transactions: $weeklyCount")
-            text("Amount: ₹${"%.2f".format(weeklyAmount)}")
-        }
-
-        card("MONTHLY REPORT") {
-            text("Transactions: $monthlyCount")
-            text("Amount: ₹${"%.2f".format(monthlyAmount)}")
-        }
-
-        button("BACK", navy) {
-            createDashboard()
-        }
-    }
-
-    // ---------------- SETTINGS ----------------
-
-    private fun createSettingsScreen() {
-        currentPage = "settings"
-        showingSettings = true
-
-        page()
-        heading("SETTINGS")
-
-        button("ENABLE NOTIFICATION ACCESS", blue) {
-            try {
-                startActivity(
-                    Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")
-                )
-            } catch (_: Exception) {
-                toast("Please open Android Notification Access settings.")
-            }
-        }
-
-        val incomingSwitch = Switch(this)
-        incomingSwitch.text = "Incoming Payment Sound"
-        incomingSwitch.setTextColor(navy)
-        incomingSwitch.isChecked =
-            prefs.getBoolean("incoming_sound_enabled", true)
-
-        incomingSwitch.setOnCheckedChangeListener { _, checked ->
-            prefs.edit()
-                .putBoolean("incoming_sound_enabled", checked)
-                .apply()
-        }
-
-        content.addView(incomingSwitch)
-
-        val outgoingSwitch = Switch(this)
-        outgoingSwitch.text = "Outgoing Payment Sound"
-        outgoingSwitch.setTextColor(navy)
-        outgoingSwitch.isChecked =
-            prefs.getBoolean("outgoing_sound_enabled", true)
-
-        outgoingSwitch.setOnCheckedChangeListener { _, checked ->
-            prefs.edit()
-                .putBoolean("outgoing_sound_enabled", checked)
-                .apply()
-        }
-
-        content.addView(outgoingSwitch)
-
-        subtitle("SELECT APP LANGUAGE")
-
-        val selectedLanguage = prefs.getString("app_language", "English")
-        val spinner = Spinner(this)
-
-        spinner.adapter = ArrayAdapter(
-            this,
-            android.R.layout.simple_spinner_dropdown_item,
-            languages
-        )
-
-        val selectedIndex = languages.indexOf(selectedLanguage)
-        spinner.setSelection(if (selectedIndex >= 0) selectedIndex else 0)
-
-        spinner.onItemSelectedListener =
-            object : android.widget.AdapterView.OnItemSelectedListener {
-                override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
-
-                override fun onItemSelected(
-                    parent: android.widget.AdapterView<*>?,
-                    view: View?,
-                    position: Int,
-                    id: Long
-                ) {
-                    prefs.edit()
-                        .putString("app_language", languages[position])
-                        .putString("app_language_code", languageCodes[position])
-                        .apply()
-                }
-            }
-
-        content.addView(spinner)
-
-        button("BACK TO DASHBOARD", navy) {
-            createDashboard()
-        }
-    }
-
-    // ---------------- SUBSCRIPTION ----------------
-
-    private fun createSubscriptionScreen() {
-        currentPage = "subscription"
-        page()
-
-        heading("SUBSCRIPTION PLANS")
-        text("Choose a monthly or yearly plan.", 15, Color.GRAY)
-
-        loading(true)
-
-        thread {
-            try {
-                val connection = URL(
-                    "$supabaseUrl/rest/v1/subscription_plans?select=*&is_active=eq.true&order=sort_order.asc"
-                ).openConnection() as HttpURLConnection
-
-                connection.requestMethod = "GET"
-                connection.setRequestProperty("apikey", supabaseAnonKey)
-                connection.setRequestProperty(
-                    "Authorization",
-                    "Bearer $supabaseAnonKey"
-                )
-
-                val response = connection.inputStream
-                    .bufferedReader().use { it.readText() }
-
-                val plans = JSONArray(response)
-
-                runOnUiThread {
-                    loading(false)
-
-                    for (i in 0 until plans.length()) {
-                        val plan = plans.getJSONObject(i)
-                        showPlan(plan)
-                    }
-                }
-
-            } catch (e: Exception) {
-                runOnUiThread {
-                    loading(false)
-                    text("Unable to load plans. Please try again.", 15, red)
-                }
-            }
-        }
-
-        button("BACK", navy) {
-            createDashboard()
-        }
-    }
-
-    private fun showPlan(plan: JSONObject) {
-        val name = plan.optString("plan_name")
-        val id = plan.optString("id")
-        val monthly = plan.optDouble("monthly_price")
-        val yearly = plan.optDouble("yearly_price")
-
-        card(name) {
-            text("Monthly: ₹$monthly")
-            text("Yearly: ₹$yearly")
-
-            button("SELECT MONTHLY", blue) {
-                selectPlan(id, "monthly", monthly, name)
-            }
-
-            button("SELECT YEARLY", green) {
-                selectPlan(id, "yearly", yearly, name)
-            }
-        }
-    }
-
-    private fun selectPlan(
-        planId: String,
-        period: String,
-        amount: Double,
-        name: String
-    ) {
-        AlertDialog.Builder(this)
-            .setTitle("Confirm Subscription")
-            .setMessage(
-                "$name\nBilling: $period\nAmount: ₹$amount\n\nContinue to payment?"
-            )
-            .setNegativeButton("CANCEL", null)
-            .setPositiveButton("CONTINUE") { _, _ ->
-                loadPaymentSettings(planId, period, amount, name)
-            }
-            .show()
-    }
-
-    private fun loadPaymentSettings(
-        planId: String,
-        period: String,
-        amount: Double,
-        name: String
-    ) {
-        thread {
-            try {
-                val connection = URL(
-                    "$supabaseUrl/rest/v1/payalert_payment_settings?select=*&id=eq.1"
-                ).openConnection() as HttpURLConnection
-
-                connection.setRequestProperty("apikey", supabaseAnonKey)
-                connection.setRequestProperty(
-                    "Authorization",
-                    "Bearer $supabaseAnonKey"
-                )
-
-                val response = connection.inputStream
-                    .bufferedReader().use { it.readText() }
-
-                val settings = JSONArray(response)
-                val setting = settings.optJSONObject(0)
-
-                runOnUiThread {
-                    if (setting == null) {
-                        toast("Payment QR is not configured.")
-                        return@runOnUiThread
-                    }
-
-                    showPaymentForm(
-                        planId,
-                        period,
-                        amount,
-                        name,
-                        setting.optString("upi_id"),
-                        setting.optString("payee_name"),
-                        setting.optString("qr_image_url")
-                    )
-                }
-            } catch (e: Exception) {
-                runOnUiThread {
-                    toast("Unable to load payment details.")
-                }
-            }
-        }
-    }
-
-    private fun showPaymentForm(
-        planId: String,
-        period: String,
-        amount: Double,
-        name: String,
-        upiId: String,
-        payee: String,
-        qrUrl: String
-    ) {
-        page()
-        heading("UPI PAYMENT")
-
-        text("Plan: $name")
-        text("Billing: $period")
-        text("Amount: ₹$amount")
-        text("Payee: $payee")
-        text("UPI ID: $upiId")
-
-        if (qrUrl.isNotEmpty()) {
-            button("OPEN PAYMENT QR", blue) {
-                try {
-                    startActivity(
-                        Intent(Intent.ACTION_VIEW, Uri.parse(qrUrl))
-                    )
-                } catch (_: Exception) {
-                    toast("Unable to open QR image.")
-                }
-            }
-        }
-
-        val utr = input("Enter UTR / Transaction Reference")
-
-        button("SUBMIT PAYMENT", green) {
-            val reference = utr.text.toString().trim()
-
-            if (reference.length < 6) {
-                toast("Enter a valid UTR number.")
-                return@button
-            }
-
-            submitPaymentRequest(planId, period, reference)
-        }
-
-        button("BACK", navy) {
-            createSubscriptionScreen()
-        }
-    }
-
-    private fun submitPaymentRequest(
-        planId: String,
-        period: String,
-        utr: String
-    ) {
-        thread {
-            try {
-                val result = request(
-                    "$supabaseUrl/rest/v1/rpc/submit_payalert_payment_request",
-                    "POST",
-                    JSONObject()
-                        .put("p_plan_id", planId)
-                        .put("p_billing_period", period)
-                        .put("p_utr", utr)
-                        .toString(),
-                    true
-                )
-
-                runOnUiThread {
-                    toast(
-                        "Payment request submitted. Wait for Admin verification."
-                    )
-                    createDashboard()
-                }
-            } catch (e: Exception) {
-                runOnUiThread {
-                    toast("Payment submission failed. Please try again.")
-                }
-            }
-        }
-    }
-
-    // ---------------- ADMIN ----------------
-
-    private fun checkAdminAccess() {
-        thread {
-            try {
-                val result = request(
-                    "$supabaseUrl/rest/v1/admin_users?select=is_admin&user_id=eq.$authUserId",
-                    "GET",
-                    null,
-                    true
-                )
-
-                runOnUiThread {
-                    createAdminPanel()
-                }
-            } catch (e: Exception) {
-                runOnUiThread {
-                    toast("Unable to verify Admin access.")
-                }
-            }
-        }
-    }
-
-    private fun createAdminPanel() {
-        currentPage = "admin"
-        page()
-
-        heading("ADMIN PANEL")
-
-        button("PENDING PAYMENT REQUESTS", blue) {
-            loadAdminPayments()
-        }
-
-        button("BACK TO DASHBOARD", navy) {
-            createDashboard()
-        }
-    }
-
-    private fun loadAdminPayments() {
-        thread {
-            try {
-                val result = request(
-                    "$supabaseUrl/rest/v1/rpc/get_payalert_pending_payments",
-                    "POST",
-                    "{}",
-                    true
-                )
-
-                runOnUiThread {
-                    toast("Admin payment request loaded.")
-                    createAdminPanel()
-                }
-            } catch (e: Exception) {
-                runOnUiThread {
-                    toast("Unable to load pending payments.")
-                }
-            }
-        }
-    }
-
-    // ---------------- UI HELPERS ----------------
-
-    private fun page() {
-        root = LinearLayout(this)
-        root.orientation = LinearLayout.VERTICAL
-        root.setBackgroundColor(light)
-
-        val scroll = ScrollView(this)
-
-        content = LinearLayout(this)
-        content.orientation = LinearLayout.VERTICAL
-        content.setPadding(dp(18), dp(20), dp(18), dp(30))
-
-        scroll.addView(content)
-
-        root.addView(
-            scroll,
-            LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.MATCH_PARENT
-            )
-        )
-
-        setContentView(root)
-    }
-
-    private fun heading(value: String) {
-        val v = TextView(this)
-        v.text = value
-        v.textSize = 25f
-        v.setTextColor(navy)
-        v.typeface = Typeface.DEFAULT_BOLD
-        v.gravity = Gravity.CENTER
-        v.setPadding(0, dp(15), 0, dp(12))
-        content.addView(v)
-    }
-
-    private fun subtitle(value: String) {
-        val v = TextView(this)
-        v.text = value
-        v.textSize = 15f
-        v.setTextColor(Color.DKGRAY)
-        v.gravity = Gravity.CENTER
-        v.setPadding(0, dp(5), 0, dp(12))
-        content.addView(v)
-    }
-
-    private fun text(
-        value: String,
-        size: Int = 15,
-        color: Int = navy
-    ) {
-        val v = TextView(this)
-        v.text = value
-        v.textSize = size.toFloat()
-        v.setTextColor(color)
-        v.setPadding(dp(5), dp(5), dp(5), dp(5))
-        content.addView(v)
-    }
-
-    private fun input(
-        hint: String,
-        password: Boolean = false
-    ): EditText {
-        val edit = EditText(this)
-        edit.hint = hint
-        edit.textSize = 16f
-        edit.setSingleLine(true)
-        edit.setPadding(dp(12), dp(8), dp(12), dp(8))
-
-        if (password) {
-            edit.inputType =
-                android.text.InputType.TYPE_CLASS_TEXT or
-                    android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
-        }
-
-        val params = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT
-        )
-
-        params.setMargins(0, dp(7), 0, dp(7))
-        content.addView(edit, params)
-
-        return edit
-    }
-
-    private fun button(
-        value: String,
-        color: Int,
-        action: () -> Unit
-    ) {
-        val b = Button(this)
-        b.text = value
-        b.setTextColor(white)
-        b.setBackgroundColor(color)
-        b.textSize = 14f
-        b.setOnClickListener { action() }
-
-        val params = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT
-        )
-
-        params.setMargins(0, dp(6), 0, dp(6))
-        content.addView(b, params)
-    }
-
-    private fun card(
-        title: String,
-        block: LinearLayout.() -> Unit
-    ) {
-        val box = LinearLayout(this)
-        box.orientation = LinearLayout.VERTICAL
-        box.setPadding(dp(14), dp(12), dp(14), dp(12))
-        box.setBackgroundColor(white)
-
-        val heading = TextView(this)
-        heading.text = title
-        heading.textSize = 18f
-        heading.setTextColor(navy)
-        heading.typeface = Typeface.DEFAULT_BOLD
-
-        box.addView(heading)
-        box.block()
-
-        val params = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT
-        )
-
-        params.setMargins(0, dp(7), 0, dp(7))
-        content.addView(box, params)
-    }
-
-    private fun addSpace(value: Int) {
-        val space = View(this)
-        content.addView(
-            space,
-            LinearLayout.LayoutParams(
-                1,
-                dp(value)
-            )
-        )
-    }
-
-    private fun loading(show: Boolean) {
-        if (!::content.isInitialized) return
-
-        if (show) {
-            text("Please wait...", 14, blue)
-        }
-    }
-
-    private fun dp(value: Int): Int {
-        return (value * resources.displayMetrics.density).toInt()
-    }
-
-    private fun toast(message: String) {
-        Toast.makeText(this, message, Toast.LENGTH_LONG).show()
-    }
-
-    override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        setIntent(intent)
-
-        intent.data?.let {
-            handleAuthCallback(it)
-        }
-    }
-
-    @Deprecated("Deprecated in Java")
-    override fun onBackPressed() {
-        when {
-            showingAuthScreen -> {
-                when (currentPage) {
-                    "signup", "forgot" -> createLoginForm()
-                    "reset" -> createLoginForm()
-                    "login" -> createAuthScreen()
-                    else -> createAuthScreen()
-                }
-            }
-
-            showingSettings -> createDashboard()
-
-            else -> createDashboard()
-        }
-    }
 }
