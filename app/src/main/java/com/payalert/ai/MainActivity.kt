@@ -1750,6 +1750,46 @@ setMargins(0, dp(12), 0, dp(5))
 }
 )
 
+// LOGOUT BUTTON
+
+val logoutButton = actionButton(
+"🚪 LOGOUT",
+red
+)
+
+logoutButton.setOnClickListener {
+
+android.app.AlertDialog.Builder(this)
+    .setTitle("PayAlert AI")
+    .setMessage("Are you sure you want to logout?")
+    .setNegativeButton("CANCEL", null)
+    .setPositiveButton("LOGOUT") { _, _ ->
+
+        getSharedPreferences(
+            "PayAlertPrefs",
+            MODE_PRIVATE
+        ).edit().clear().apply()
+
+        authAccessToken = null
+        authUserId = ""
+        currentUsername = ""
+
+        recreate()
+    }
+    .show()
+
+}
+
+content.addView(
+logoutButton,
+LinearLayout.LayoutParams(
+ViewGroup.LayoutParams.MATCH_PARENT,
+dp(48)
+).apply {
+setMargins(0, dp(12), 0, dp(10))
+}
+)
+
 val reportButton = actionButton(  
         "📊 " + tr("reports"),  
         green  
