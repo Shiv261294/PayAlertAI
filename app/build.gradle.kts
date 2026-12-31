@@ -26,5 +26,5 @@ android {
 }
 
 dependencies {
-    implementation("com.msg91.lib:sendotp:1.0.1")
+    implementation("com.msg91.lib:sendotp:1.0.0")
 }
