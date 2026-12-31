@@ -457,6 +457,26 @@ class MainActivity : Activity() {
         addWeightedCard(actionRow, settingsButton)
 
         content.addView(actionRow)
+        // Subscription Button
+
+val subscriptionButton = actionButton(
+    "💎 SUBSCRIPTION PLANS",
+    blue
+)
+
+subscriptionButton.setOnClickListener {
+    createSubscriptionScreen()
+}
+
+content.addView(
+    subscriptionButton,
+    LinearLayout.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT,
+        dp(48)
+    ).apply {
+        setMargins(0, dp(12), 0, dp(5))
+    }
+)
 
         val reportButton = actionButton(
             "📊 " + tr("reports"),
@@ -651,6 +671,208 @@ class MainActivity : Activity() {
         updateDashboard()
     }
 
+private fun createSubscriptionScreen() {
+
+    val root = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setBackgroundColor(pageBackground)
+    }
+
+    val scroll = ScrollView(this)
+
+    val content = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(17), dp(20), dp(17), dp(25))
+    }
+
+    val header = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER
+        setPadding(dp(20), dp(25), dp(20), dp(25))
+        background = gradient(navy, blue, 22)
+    }
+
+    header.addView(
+        label("💎 PAYALERT AI", 25f, Color.WHITE, true)
+    )
+
+    header.addView(
+        label("CHOOSE YOUR PLAN", 15f, Color.WHITE, true)
+    )
+
+    header.addView(
+        label(
+            "Unlock Smart Payment Features",
+            12f,
+            Color.WHITE
+        )
+    )
+
+    content.addView(header)
+
+    content.addView(
+        sectionTitle("Choose Billing Period")
+    )
+
+    var yearlySelected = false
+
+    val billingText = label(
+        "MONTHLY SUBSCRIPTION",
+        16f,
+        navy,
+        true
+    )
+
+    val billingRow = horizontalRow()
+
+    val monthlyButton = actionButton(
+        "MONTHLY",
+        blue
+    )
+
+    val yearlyButton = actionButton(
+        "YEARLY 🔥",
+        green
+    )
+
+    addWeightedCard(billingRow, monthlyButton)
+    addWeightedCard(billingRow, yearlyButton)
+
+    content.addView(billingRow)
+    content.addView(billingText)
+
+    val plansContainer = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+    }
+
+    content.addView(plansContainer)
+
+    val plans = listOf(
+        Triple("BASIC", 49, 499),
+        Triple("STANDARD", 99, 999),
+        Triple("PREMIUM", 199, 1999)
+    )
+
+    fun loadPlans() {
+
+        plansContainer.removeAllViews()
+
+        billingText.text = if (yearlySelected) {
+            "YEARLY SUBSCRIPTION — SPECIAL OFFER"
+        } else {
+            "MONTHLY SUBSCRIPTION"
+        }
+
+        for ((name, monthly, yearly) in plans) {
+
+            val price = if (yearlySelected) yearly else monthly
+
+            val cardView = card()
+
+            cardView.orientation = LinearLayout.VERTICAL
+
+            cardView.addView(
+                label(
+                    name,
+                    21f,
+                    navy,
+                    true
+                )
+            )
+
+            cardView.addView(
+                label(
+                    if (yearlySelected) {
+                        "₹$price / YEAR"
+                    } else {
+                        "₹$price / MONTH"
+                    },
+                    25f,
+                    green,
+                    true
+                )
+            )
+
+            if (yearlySelected) {
+
+                val savings = (monthly * 12) - yearly
+
+                cardView.addView(
+                    label(
+                        "🔥 SPECIAL YEARLY OFFER",
+                        13f,
+                        green,
+                        true
+                    )
+                )
+
+                cardView.addView(
+                    label(
+                        "You Save ₹$savings per year!",
+                        13f,
+                        navy,
+                        true
+                    )
+                )
+            }
+
+            val subscribeButton = actionButton(
+                "SUBSCRIBE NOW",
+                blue
+            )
+
+            subscribeButton.setOnClickListener {
+
+                android.widget.Toast.makeText(
+                    this,
+                    "UPI QR Payment setup is coming next.",
+                    android.widget.Toast.LENGTH_SHORT
+                ).show()
+            }
+
+            cardView.addView(subscribeButton)
+
+            plansContainer.addView(
+                cardView,
+                LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    setMargins(0, dp(10), 0, dp(10))
+                }
+            )
+        }
+    }
+
+    monthlyButton.setOnClickListener {
+        yearlySelected = false
+        loadPlans()
+    }
+
+    yearlyButton.setOnClickListener {
+        yearlySelected = true
+        loadPlans()
+    }
+
+    loadPlans()
+
+    val backButton = actionButton(
+        "← BACK TO DASHBOARD",
+        navy
+    )
+
+    backButton.setOnClickListener {
+        createDashboard()
+    }
+
+    content.addView(backButton)
+
+    scroll.addView(content)
+    root.addView(scroll)
+
+    setContentView(root)
+}
+    
     private fun updateDashboard() {
 
         if (!::historyLayout.isInitialized) return
