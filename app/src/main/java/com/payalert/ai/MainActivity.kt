@@ -2317,6 +2317,84 @@ errorMessage = "HTTP $responseCode: ${errorBody ?: "Unknown error"}"
 
 }
 
+private fun fetchMySubscription(
+    callback: (JSONObject?, String?) -> Unit
+) {
+    Thread {
+
+        var result: JSONObject? = null
+        var errorMessage: String? = null
+
+        var connection: java.net.HttpURLConnection? = null
+
+        try {
+            val url = java.net.URL(
+                "$supabaseUrl/rest/v1/rpc/get_my_payalert_subscription"
+            )
+
+            connection = url.openConnection()
+                as java.net.HttpURLConnection
+
+            connection.requestMethod = "POST"
+            connection.doOutput = true
+            connection.connectTimeout = 15000
+            connection.readTimeout = 15000
+
+            connection.setRequestProperty(
+                "apikey",
+                supabaseAnonKey
+            )
+
+            connection.setRequestProperty(
+                "Authorization",
+                "Bearer ${authAccessToken.orEmpty()}"
+            )
+
+            connection.setRequestProperty(
+                "Content-Type",
+                "application/json"
+            )
+
+            connection.outputStream.use {
+                it.write("{}".toByteArray())
+            }
+
+            val responseCode = connection.responseCode
+
+            val response = if (responseCode in 200..299) {
+                connection.inputStream.bufferedReader()
+                    .use { it.readText() }
+            } else {
+                connection.errorStream?.bufferedReader()
+                    ?.use { it.readText() } ?: ""
+            }
+
+            if (responseCode in 200..299) {
+                if (response.trim().startsWith("{")) {
+                    result = JSONObject(response)
+                } else if (response.trim().startsWith("[")) {
+                    val array = JSONArray(response)
+                    if (array.length() > 0) {
+                        result = array.getJSONObject(0)
+                    }
+                }
+            } else {
+                errorMessage = "HTTP $responseCode: $response"
+            }
+
+        } catch (e: Exception) {
+            errorMessage = e.message ?: "Connection failed"
+        } finally {
+            connection?.disconnect()
+        }
+
+        runOnUiThread {
+            callback(result, errorMessage)
+        }
+
+    }.start()
+}
+
 private fun updateDashboard() {  
 
     if (!::historyLayout.isInitialized) return  
