@@ -24,3 +24,7 @@ android {
         jvmTarget = "17"
     }
 }
+
+dependencies {
+    implementation("com.msg91.lib:sendotp:1.0.1")
+}
