@@ -4049,16 +4049,5 @@ private fun processAdminPayment(
     }.start()
 }
 }
-// ONLINE UPDATE CHECK
 
-private fun checkForAppUpdate() {
-
-    AlertDialog.Builder(this)
-        .setTitle("PayAlert AI Update")
-        .setMessage(
-            "Online Update System is being configured."
-        )
-        .setPositiveButton("OK", null)
-        .show()
-}
 }
