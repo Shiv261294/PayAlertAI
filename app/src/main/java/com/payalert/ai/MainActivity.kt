@@ -1750,45 +1750,58 @@ setMargins(0, dp(12), 0, dp(5))
 }
 )
 
+
+
 // LOGOUT BUTTON
+
+val logoutButton = actionButton(
+    "🚪 LOGOUT",
+    red
+)
 
 logoutButton.setOnClickListener {
 
-android.app.AlertDialog.Builder(this)
-    .setTitle("PayAlert AI")
-    .setMessage("Are you sure you want to logout?")
-    .setNegativeButton("CANCEL", null)
-    .setPositiveButton("LOGOUT") { _, _ ->
+    android.app.AlertDialog.Builder(this)
+        .setTitle("PayAlert AI")
+        .setMessage("Are you sure you want to logout?")
+        .setNegativeButton("CANCEL", null)
+        .setPositiveButton("LOGOUT") { _, _ ->
 
-        // Clear encrypted login session
-        val prefs = getSharedPreferences(
-            "PayAlertAI",
-            MODE_PRIVATE
-        )
+            val prefs = getSharedPreferences(
+                "PayAlertAI",
+                MODE_PRIVATE
+            )
 
-        prefs.edit()
-            .remove("auth_session_data")
-            .remove("auth_session_iv")
-            .apply()
+            prefs.edit()
+                .remove("auth_session_data")
+                .remove("auth_session_iv")
+                .apply()
 
-        // Clear memory session
-        authAccessToken = null
-        authRefreshToken = null
-        authUserId = ""
-        currentUsername = ""
+            authAccessToken = null
+            authRefreshToken = null
+            authUserId = ""
+            currentUsername = ""
 
-        // Open Login Screen directly
-        createAuthScreen()
+            createAuthScreen()
 
-        Toast.makeText(
-            this,
-            "Logout Successful",
-            Toast.LENGTH_SHORT
-        ).show()
-    }
-    .show()
-
+            Toast.makeText(
+                this,
+                "Logout Successful",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+        .show()
 }
+
+content.addView(
+    logoutButton,
+    LinearLayout.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT,
+        dp(48)
+    ).apply {
+        setMargins(0, dp(12), 0, dp(10))
+    }
+)
 
 val reportButton = actionButton(  
         "📊 " + tr("reports"),  
