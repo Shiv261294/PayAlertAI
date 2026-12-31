@@ -1665,23 +1665,12 @@ updateButton.setOnClickListener {
     checkForAppUpdate()
 }
 
-    addWeightedCard(actionRow, refreshButton)  
-    addWeightedCard(actionRow, settingsButton)  
+        addWeightedCard(actionRow, refreshButton)
+    addWeightedCard(actionRow, settingsButton)
+    addWeightedCard(actionRow, updateButton)
 
-    content.addView(actionRow)  
+    content.addView(actionRow)
     loadSubscriptionNotification(content)
-    // TEMPORARY UPDATE CHECK FUNCTION
-
-private fun checkForAppUpdate() {
-
-    AlertDialog.Builder(this)
-        .setTitle("PayAlert AI Update")
-        .setMessage(
-            "Online Update System is being configured."
-        )
-        .setPositiveButton("OK", null)
-        .show()
-}
 
 // PAYALERT ADMIN ACCESS CHECK
 
@@ -4045,9 +4034,17 @@ private fun processAdminPayment(
                     .show()
             }
         }
-
     }.start()
 }
+
+// ONLINE UPDATE CHECK FUNCTION
+private fun checkForAppUpdate() {
+
+    AlertDialog.Builder(this)
+        .setTitle("PayAlert AI Update")
+        .setMessage("Online Update System is being configured.")
+        .setPositiveButton("OK", null)
+        .show()
 }
 
 }
