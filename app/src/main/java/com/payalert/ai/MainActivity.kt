@@ -875,7 +875,7 @@ content.addView(
                 loadPlans()
             } else {
                 statusText.text =
-                    "Unable to load plans. Please check your internet and retry."
+    "API ERROR: ${error ?: "Unknown error"}"
             }
         }
     }
@@ -905,7 +905,7 @@ content.addView(
             loadPlans()
         } else {
             statusText.text =
-                "Unable to load subscription plans. Please tap Retry."
+    "API ERROR: ${error ?: "Unknown error"}"
         }
     }
     }
