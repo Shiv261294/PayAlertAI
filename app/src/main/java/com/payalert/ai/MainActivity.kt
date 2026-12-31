@@ -40,6 +40,232 @@ private var authRefreshToken: String? = null
 private var authUserId: String? = null
 private var currentUsername: String? = null
 
+    // =====================================
+// PAYALERT AI AUTHENTICATION API
+// =====================================
+
+private fun callAuthFunction(
+    functionName: String,
+    requestData: JSONObject,
+    callback: (JSONObject?, String?) -> Unit
+) {
+    thread {
+        var connection: HttpURLConnection? = null
+
+        try {
+            val url = URL(
+                "$supabaseUrl/functions/v1/$functionName"
+            )
+
+            connection = url.openConnection() as HttpURLConnection
+
+            connection.requestMethod = "POST"
+            connection.connectTimeout = 15000
+            connection.readTimeout = 15000
+            connection.doOutput = true
+
+            connection.setRequestProperty(
+                "Content-Type",
+                "application/json"
+            )
+
+            connection.setRequestProperty(
+                "apikey",
+                supabaseAnonKey
+            )
+
+            connection.setRequestProperty(
+                "Authorization",
+                "Bearer $supabaseAnonKey"
+            )
+
+            OutputStreamWriter(connection.outputStream).use {
+                it.write(requestData.toString())
+                it.flush()
+            }
+
+            val responseCode = connection.responseCode
+
+            val responseStream =
+                if (responseCode in 200..299) {
+                    connection.inputStream
+                } else {
+                    connection.errorStream
+                }
+
+            val responseText =
+                responseStream?.bufferedReader()?.use {
+                    it.readText()
+                } ?: ""
+
+            val responseJson = JSONObject(
+                if (responseText.isBlank()) "{}"
+                else responseText
+            )
+
+            if (responseCode in 200..299) {
+                runOnUiThread {
+                    callback(responseJson, null)
+                }
+            } else {
+                val errorMessage = responseJson.optString(
+                    "error",
+                    "Request failed. Please try again."
+                )
+
+                runOnUiThread {
+                    callback(null, errorMessage)
+                }
+            }
+
+        } catch (e: Exception) {
+            runOnUiThread {
+                callback(
+                    null,
+                    "Network error. Please check your internet connection."
+                )
+            }
+        } finally {
+            connection?.disconnect()
+        }
+    }
+}
+
+
+// =====================================
+// USERNAME LOGIN
+// =====================================
+
+private fun loginWithUsername(
+    username: String,
+    password: String,
+    callback: (Boolean, String) -> Unit
+) {
+    val request = JSONObject().apply {
+        put("username", username.trim())
+        put("password", password)
+    }
+
+    callAuthFunction(
+        "username-login",
+        request
+    ) { response, error ->
+
+        if (response == null) {
+            callback(
+                false,
+                error ?: "Login failed"
+            )
+            return@callAuthFunction
+        }
+
+        val session = response.optJSONObject("session")
+
+        if (!response.optBoolean("success") || session == null) {
+            callback(
+                false,
+                "Invalid login response. Please try again."
+            )
+            return@callAuthFunction
+        }
+
+        authAccessToken = session.optString("access_token")
+        authRefreshToken = session.optString("refresh_token")
+        authUserId = response.optString("user_id")
+        currentUsername = response.optString("username", username)
+
+        callback(
+            true,
+            "Login successful"
+        )
+    }
+}
+
+
+// =====================================
+// USERNAME SIGNUP
+// =====================================
+
+private fun signupWithUsername(
+    username: String,
+    email: String,
+    password: String,
+    callback: (Boolean, String) -> Unit
+) {
+    val request = JSONObject().apply {
+        put("username", username.trim())
+        put("email", email.trim())
+        put("password", password)
+    }
+
+    callAuthFunction(
+        "username-signup",
+        request
+    ) { response, error ->
+
+        if (response == null) {
+            callback(
+                false,
+                error ?: "Signup failed"
+            )
+            return@callAuthFunction
+        }
+
+        val session = response.optJSONObject("session")
+
+        if (session != null) {
+            authAccessToken = session.optString("access_token")
+            authRefreshToken = session.optString("refresh_token")
+            authUserId = response.optString("user_id")
+            currentUsername = username.trim()
+        }
+
+        callback(
+            true,
+            response.optString(
+                "message",
+                "Please verify your email."
+            )
+        )
+    }
+}
+
+
+// =====================================
+// FORGOT PASSWORD
+// =====================================
+
+private fun forgotPassword(
+    username: String,
+    callback: (Boolean, String) -> Unit
+) {
+    val request = JSONObject().apply {
+        put("username", username.trim())
+    }
+
+    callAuthFunction(
+        "username-forgot-password",
+        request
+    ) { response, error ->
+
+        if (response == null) {
+            callback(
+                false,
+                error ?: "Unable to process request"
+            )
+            return@callAuthFunction
+        }
+
+        callback(
+            response.optBoolean("success"),
+            response.optString(
+                "message",
+                "Please try again."
+            )
+        )
+    }
+}
+
     private lateinit var historyLayout: LinearLayout
     private lateinit var statusText: TextView
     private lateinit var totalText: TextView
