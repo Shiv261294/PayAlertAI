@@ -2330,7 +2330,7 @@ private fun fetchMySubscription(
 
         try {
             val url = java.net.URL(
-                "$supabaseUrl/rest/v1/rpc/get_my_payalert_subscription"
+                "$supabaseUrl/rest/v1/rpc/get_my_payalert_subscription_details"
             )
 
             connection = url.openConnection()
@@ -2454,25 +2454,52 @@ private fun loadSubscriptionNotification(
             )
 
             val status = subscription.optString(
-                "status",
-                "unknown"
-            )
+    "subscription_status",
+    "unknown"
+)
 
             val billing = subscription.optString(
                 "billing_period",
                 ""
             )
 
-            val expiry = subscription.optString(
-                "expires_at",
-                ""
-            )
+            val rawExpiry = subscription.optString(
+    "expires_at",
+    ""
+)
+
+val expiry = try {
+    val datePart = rawExpiry.take(10)
+
+    val date = java.text.SimpleDateFormat(
+        "yyyy-MM-dd",
+        java.util.Locale.ENGLISH
+    ).parse(datePart)
+
+    java.text.SimpleDateFormat(
+        "dd MMMM yyyy",
+        java.util.Locale.ENGLISH
+    ).format(date!!)
+} catch (e: Exception) {
+    rawExpiry
+}
 
             val amount = subscription.optString(
-                "amount",
-                ""
-            )
+    "amount",
+    "0"
+)
 
+    val daysRemaining = subscription.optInt(
+    "days_remaining",
+    0
+)       
+    card.addView(
+    label(
+        "Days Remaining: $daysRemaining",
+        14f,
+        Color.WHITE
+    )
+)
             card.addView(
                 label(
                     "Plan: $planName",
