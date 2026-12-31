@@ -3512,106 +3512,114 @@ private fun showPaymentForm(
 
 
 private fun submitPaymentRequest(
-    planId: String,
-    billingPeriod: String,
-    utr: String,
-    dialog: android.app.AlertDialog
+planId: String,
+billingPeriod: String,
+utr: String,
+dialog: android.app.AlertDialog
 ) {
 
-    Thread {
+Thread {
 
-        var success = false
-        var errorMessage = ""
+    var success = false
+    var errorMessage = ""
 
-        try {
+    try {
 
-            val url = java.net.URL(
-                "$supabaseUrl/rest/v1/rpc/submit_payalert_payment_request"
-            )
+        val url = java.net.URL(
+            "$supabaseUrl/rest/v1/rpc/submit_payalert_payment_request"
+        )
 
-            val connection =
-                url.openConnection() as java.net.HttpURLConnection
+        val connection =
+            url.openConnection() as java.net.HttpURLConnection
 
-            connection.requestMethod = "POST"
-            connection.doOutput = true
+        connection.requestMethod = "POST"
+        connection.doOutput = true
 
-            connection.setRequestProperty(
-                "apikey",
-                supabaseAnonKey
-            )
+        connection.setRequestProperty("apikey", supabaseAnonKey)
+        connection.setRequestProperty(
+            "Authorization",
+            "Bearer ${authAccessToken.orEmpty()}"
+        )
+        connection.setRequestProperty(
+            "Content-Type",
+            "application/json"
+        )
 
-            connection.setRequestProperty(
-                "Authorization",
-                "Bearer $authAccessToken"
-            )
-
-            connection.setRequestProperty(
-                "Content-Type",
-                "application/json"
-            )
-
-            val body = org.json.JSONObject().apply {
-                put("p_plan_id", planId)
-                put("p_billing_period", billingPeriod)
-                put("p_utr", utr)
-            }
-
-            connection.outputStream.use {
-                it.write(body.toString().toByteArray(Charsets.UTF_8))
-            }
-
-            val responseCode = connection.responseCode
-
-            val responseStream =
-                if (responseCode in 200..299) {
-                    connection.inputStream
-                } else {
-                    connection.errorStream
-                }
-
-            errorMessage = responseStream?.bufferedReader()
-                ?.use { it.readText() } ?: ""
-
-            success = responseCode in 200..299
-
-            connection.disconnect()
-
-        } catch (e: Exception) {
-
-            errorMessage = e.message ?: "Network error"
-
+        val body = org.json.JSONObject().apply {
+            put("p_plan_id", planId)
+            put("p_billing_period", billingPeriod)
+            put("p_utr", utr.trim())
         }
 
-        runOnUiThread {
+        connection.outputStream.use {
+            it.write(body.toString().toByteArray(Charsets.UTF_8))
+        }
 
-            if (success) {
+        val responseCode = connection.responseCode
 
-                dialog.dismiss()
-
-                android.app.AlertDialog.Builder(this)
-                    .setTitle("Payment Request Submitted")
-                    .setMessage(
-                        "Your payment request has been submitted.\n\n" +
-                        "Admin verification is pending."
-                    )
-                    .setPositiveButton("OK", null)
-                    .show()
-
+        val responseStream =
+            if (responseCode in 200..299) {
+                connection.inputStream
             } else {
-
-                dialog.getButton(
-                    android.app.AlertDialog.BUTTON_POSITIVE
-                ).isEnabled = true
-
-                android.app.AlertDialog.Builder(this)
-                    .setTitle("Payment Submission Failed")
-                    .setMessage(errorMessage)
-                    .setPositiveButton("OK", null)
-                    .show()
+                connection.errorStream
             }
+
+        val responseText = responseStream?.bufferedReader()
+            ?.use { it.readText() } ?: ""
+
+        success = responseCode in 200..299
+
+        errorMessage = if (
+            responseText.contains("unique_payment_utr", true) ||
+            responseText.contains("23505", true)
+        ) {
+            "This UTR number has already been submitted.\n\n" +
+            "Please enter a different valid UTR number."
+        } else {
+            "Unable to submit your payment request.\n\n" +
+            "Please check your details and try again."
         }
 
-    }.start()
+        connection.disconnect()
+
+    } catch (e: Exception) {
+
+        errorMessage =
+            "Network error. Please check your internet connection and try again."
+
+    }
+
+    runOnUiThread {
+
+        if (success) {
+
+            dialog.dismiss()
+
+            android.app.AlertDialog.Builder(this)
+                .setTitle("Payment Request Submitted")
+                .setMessage(
+                    "Your payment request has been submitted.\n\n" +
+                    "Admin verification is pending."
+                )
+                .setPositiveButton("OK", null)
+                .show()
+
+        } else {
+
+            dialog.getButton(
+                android.app.AlertDialog.BUTTON_POSITIVE
+            )?.isEnabled = true
+
+            android.app.AlertDialog.Builder(this)
+                .setTitle("Payment Submission Failed")
+                .setMessage(errorMessage)
+                .setPositiveButton("OK", null)
+                .show()
+        }
+    }
+
+}.start()
+
 }
 
 private fun createAdminPanel() {
