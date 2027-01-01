@@ -4313,9 +4313,12 @@ connection.outputStream.use {
 
                 card.addView(yearlyInput)
 
-                val offerSwitch = Switch(this).apply {
-                    text = "Enable Year
-
+                val offerSwitch = Switch(this@MainActivity).apply {
+                    text = "Enable Yearly Offer"
+isChecked = plan.optBoolean("yearly_offer_enabled", true)
+textSize = 14f
+setTextColor(Color.BLACK)
+                }
 // ==================================
 // SUBSCRIBER STATISTICS DASHBOARD
 // ==================================
