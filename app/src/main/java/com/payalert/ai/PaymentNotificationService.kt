@@ -24,6 +24,10 @@ class PaymentNotificationService : NotificationListenerService() {
     "added to your account", "payment received",
     "cashback received", "credit alert",
     "credited to your account", "upi received",
+            "sent you",
+    "received from",
+    "has sent you",
+    "money added",
 
     // Hindi
     "पैसे मिले", "राशि प्राप्त", "जमा हुए",
@@ -83,8 +87,8 @@ class PaymentNotificationService : NotificationListenerService() {
 private val outgoingWords = listOf(
 
     // English
-    "sent", "debited", "paid",
-    "payment successful", "money transferred",
+    "debited", 
+    "money transferred",
     "amount transferred", "transfer successful",
     "paid successfully", "debit alert",
     "debited from your account", "upi payment sent",
@@ -200,15 +204,14 @@ private fun normalizeDigits(input: String): String {
 
             val type = when {
 
-                outgoingWords.any { lower.contains(it) } ->
-                    "OUTGOING"
+    incomingWords.any { lower.contains(it) } ->
+        "INCOMING"
 
-                incomingWords.any { lower.contains(it) } ->
-                    "INCOMING"
+    outgoingWords.any { lower.contains(it) } ->
+        "OUTGOING"
 
-                else -> return
-            }
-
+    else -> return
+}
             // Extract payment amount
 
             val normalizedMessage = normalizeDigits(message)
