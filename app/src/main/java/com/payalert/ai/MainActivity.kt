@@ -3305,6 +3305,18 @@ private fun actionButton(
         isFocusable = true  
     }  
 }  
+private fun setUpdateButtonState(
+    button: TextView,
+    label: String,
+    color: Int,
+    enabled: Boolean = true
+) {
+    button.apply {
+        text = label
+        isEnabled = enabled
+        background = rounded(color, 12)
+    }
+}
 
 private fun rounded(  
     color: Int,  
