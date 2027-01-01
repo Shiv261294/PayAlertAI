@@ -4040,23 +4040,22 @@ private fun processAdminPayment(
 // ONLINE UPDATE CHECK FUNCTION
 private fun checkForAppUpdate() {
 
-    android.widget.Toast.makeText(
+    Toast.makeText(
         this,
         "Checking for updates...",
-        android.widget.Toast.LENGTH_SHORT
+        Toast.LENGTH_SHORT
     ).show()
 
-    Thread {
+    thread {
 
         try {
-            val url = java.net.URL(
+            val apiUrl = URL(
                 "https://api.github.com/repos/Shiv261294/PayAlertAI/releases/latest"
             )
 
-            val connection = url.openConnection()
-                as java.net.HttpURLConnection
+            val connection =
+                apiUrl.openConnection() as HttpURLConnection
 
-            connection.requestMethod = "GET"
             connection.connectTimeout = 15000
             connection.readTimeout = 15000
             connection.setRequestProperty(
@@ -4070,23 +4069,38 @@ private fun checkForAppUpdate() {
 
             connection.disconnect()
 
-            val release = org.json.JSONObject(response)
+            val release = JSONObject(response)
 
             val latestVersion = release
                 .getString("tag_name")
                 .removePrefix("v")
 
+            val assets = release.getJSONArray("assets")
+
+            var downloadUrl = ""
+
+            for (i in 0 until assets.length()) {
+                val asset = assets.getJSONObject(i)
+
+                if (asset.getString("name") == "app-release.apk") {
+                    downloadUrl =
+                        asset.getString("browser_download_url")
+                    break
+                }
+            }
+
             val currentVersion = packageManager
                 .getPackageInfo(packageName, 0)
                 .versionName ?: "1.0"
 
-            val latestParts = latestVersion
-                .split(".")
-                .map { it.toIntOrNull() ?: 0 }
+            fun versionParts(version: String): List<Int> {
+                return version.split(".").map {
+                    it.toIntOrNull() ?: 0
+                }
+            }
 
-            val currentParts = currentVersion
-                .split(".")
-                .map { it.toIntOrNull() ?: 0 }
+            val latestParts = versionParts(latestVersion)
+            val currentParts = versionParts(currentVersion)
 
             var comparison = 0
 
@@ -4111,14 +4125,30 @@ private fun checkForAppUpdate() {
 
             runOnUiThread {
 
-                if (comparison > 0) {
+                if (comparison > 0 && downloadUrl.isNotEmpty()) {
 
                     AlertDialog.Builder(this)
                         .setTitle("PayAlert AI Update Available")
                         .setMessage(
                             "New Version: $latestVersion\n" +
                             "Current Version: $currentVersion\n\n" +
-                            "A new update is available."
+                            "Download and install the latest update?"
+                        )
+                        .setNegativeButton("Cancel", null)
+                        .setPositiveButton("UPDATE") { _, _ ->
+
+                            downloadAndInstallPayAlert(downloadUrl)
+
+                        }
+                        .show()
+
+                } else if (comparison <= 0) {
+
+                    AlertDialog.Builder(this)
+                        .setTitle("PayAlert AI")
+                        .setMessage(
+                            "Your app is already up to date.\n" +
+                            "Version: $currentVersion"
                         )
                         .setPositiveButton("OK", null)
                         .show()
@@ -4126,11 +4156,8 @@ private fun checkForAppUpdate() {
                 } else {
 
                     AlertDialog.Builder(this)
-                        .setTitle("PayAlert AI")
-                        .setMessage(
-                            "Your app is already up to date.\n" +
-                            "Current Version: $currentVersion"
-                        )
+                        .setTitle("Update Error")
+                        .setMessage("APK file not found in GitHub Release.")
                         .setPositiveButton("OK", null)
                         .show()
                 }
@@ -4141,15 +4168,133 @@ private fun checkForAppUpdate() {
             runOnUiThread {
                 AlertDialog.Builder(this)
                     .setTitle("Update Check Failed")
-                    .setMessage(
-                        "Unable to check for updates.\n\n${e.message}"
-                    )
+                    .setMessage(e.message ?: "Unable to check updates.")
                     .setPositiveButton("OK", null)
                     .show()
             }
         }
+    }
+}
 
-    }.start()
+
+// DOWNLOAD AND INSTALL APK
+private fun downloadAndInstallPayAlert(downloadUrl: String) {
+
+    if (
+        android.os.Build.VERSION.SDK_INT >=
+        android.os.Build.VERSION_CODES.O &&
+        !packageManager.canRequestPackageInstalls()
+    ) {
+
+        AlertDialog.Builder(this)
+            .setTitle("Installation Permission")
+            .setMessage(
+                "Please allow PayAlert AI to install updates."
+            )
+            .setPositiveButton("Settings") { _, _ ->
+
+                val intent = Intent(
+                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:$packageName")
+                )
+
+                startActivity(intent)
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+
+        return
+    }
+
+    thread {
+
+        try {
+            runOnUiThread {
+                Toast.makeText(
+                    this,
+                    "Downloading PayAlert AI Update...",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+
+            val connection =
+                URL(downloadUrl).openConnection() as HttpURLConnection
+
+            connection.connectTimeout = 20000
+            connection.readTimeout = 30000
+            connection.instanceFollowRedirects = true
+
+            connection.connect()
+
+            if (connection.responseCode != HttpURLConnection.HTTP_OK) {
+                throw Exception("APK download failed: ${connection.responseCode}")
+            }
+
+            val directory = getExternalFilesDir(
+                Environment.DIRECTORY_DOWNLOADS
+            ) ?: throw Exception("Download folder unavailable")
+
+            if (!directory.exists()) {
+                directory.mkdirs()
+            }
+
+            val apkFile = File(directory, "payalert-update.apk")
+
+            connection.inputStream.use { input ->
+                FileOutputStream(apkFile).use { output ->
+                    input.copyTo(output)
+                }
+            }
+
+            connection.disconnect()
+
+            if (!apkFile.exists() || apkFile.length() == 0L) {
+                throw Exception("Downloaded APK is empty")
+            }
+
+            runOnUiThread {
+
+                try {
+                    val apkUri = FileProvider.getUriForFile(
+                        this,
+                        "com.payalert.ai.fileprovider",
+                        apkFile
+                    )
+
+                    val installIntent = Intent(
+                        Intent.ACTION_VIEW
+                    ).apply {
+                        setDataAndType(
+                            apkUri,
+                            "application/vnd.android.package-archive"
+                        )
+
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+
+                    startActivity(installIntent)
+
+                } catch (e: Exception) {
+
+                    AlertDialog.Builder(this)
+                        .setTitle("Installation Failed")
+                        .setMessage(e.message ?: "Unable to open installer.")
+                        .setPositiveButton("OK", null)
+                        .show()
+                }
+            }
+
+        } catch (e: Exception) {
+
+            runOnUiThread {
+                AlertDialog.Builder(this)
+                    .setTitle("Download Failed")
+                    .setMessage(e.message ?: "Unable to download APK.")
+                    .setPositiveButton("OK", null)
+                    .show()
+            }
+        }
+    }
 }
 
 }
