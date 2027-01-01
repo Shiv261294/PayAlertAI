@@ -4294,8 +4294,183 @@ connection.outputStream.use {
 
                 card.addView(yearlyInput)
 
-                val offerSwitch = Switch(this@MainActivity).apply {
-                    text = "Enable Yearly Offer"
+                // YEARLY OFFER SWITCH
+val offerSwitch = Switch(this@MainActivity).apply {
+    text = "Enable Yearly Offer"
+    isChecked = plan.optBoolean("yearly_offer_enabled", true)
+    textSize = 14f
+    setTextColor(Color.BLACK)
+}
+
+card.addView(offerSwitch)
+
+// OFFER TEXT
+val offerTextInput = EditText(this@MainActivity).apply {
+    hint = "Yearly Offer Text"
+    setText(plan.optString("offer_text", "SPECIAL YEARLY OFFER"))
+    textSize = 14f
+    setSingleLine(true)
+    setPadding(dp(12), dp(9), dp(12), dp(9))
+}
+
+card.addView(offerTextInput)
+
+// PLAN ACTIVE / INACTIVE
+val activeSwitch = Switch(this@MainActivity).apply {
+    text = "Plan Active"
+    isChecked = plan.optBoolean("is_active", true)
+    textSize = 14f
+    setTextColor(Color.BLACK)
+}
+
+card.addView(activeSwitch)
+
+// SAVE PLAN BUTTON
+val savePlanButton = Button(this@MainActivity).apply {
+    text = "SAVE PLAN CHANGES"
+    isAllCaps = false
+    setTextColor(Color.WHITE)
+    setBackgroundTintList(
+        android.content.res.ColorStateList.valueOf(
+            Color.rgb(22, 163, 74)
+        )
+    )
+}
+
+card.addView(
+    savePlanButton,
+    LinearLayout.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT,
+        dp(48)
+    ).apply {
+        setMargins(0, dp(12), 0, dp(10))
+    }
+)
+
+savePlanButton.setOnClickListener {
+
+    val planName = nameInput.text.toString().trim()
+    val monthlyPrice = monthlyInput.text.toString().toDoubleOrNull()
+    val yearlyPrice = yearlyInput.text.toString().toDoubleOrNull()
+    val offerText = offerTextInput.text.toString().trim()
+
+    if (planName.length < 2) {
+        nameInput.error = "Enter valid plan name"
+        return@setOnClickListener
+    }
+
+    if (monthlyPrice == null || monthlyPrice < 0) {
+        monthlyInput.error = "Enter valid monthly price"
+        return@setOnClickListener
+    }
+
+    if (yearlyPrice == null || yearlyPrice < 0) {
+        yearlyInput.error = "Enter valid yearly price"
+        return@setOnClickListener
+    }
+
+    if (offerSwitch.isChecked && offerText.isBlank()) {
+        offerTextInput.error = "Enter yearly offer text"
+        return@setOnClickListener
+    }
+
+    savePlanButton.isEnabled = false
+    savePlanButton.text = "SAVING..."
+
+    Thread {
+
+        var success = false
+        var errorMessage = ""
+
+        try {
+
+            val url = java.net.URL(
+                "$supabaseUrl/rest/v1/rpc/admin_update_payalert_plan"
+            )
+
+            val connection =
+                url.openConnection() as java.net.HttpURLConnection
+
+            connection.requestMethod = "POST"
+            connection.doOutput = true
+            connection.connectTimeout = 15000
+            connection.readTimeout = 15000
+
+            connection.setRequestProperty("apikey", supabaseAnonKey)
+            connection.setRequestProperty(
+                "Authorization",
+                "Bearer ${authAccessToken.orEmpty()}"
+            )
+            connection.setRequestProperty(
+                "Content-Type",
+                "application/json"
+            )
+
+            val payload = JSONObject().apply {
+                put("p_plan_id", planId)
+                put("p_plan_name", planName)
+                put("p_monthly_price", monthlyPrice)
+                put("p_yearly_price", yearlyPrice)
+                put("p_yearly_offer_enabled", offerSwitch.isChecked)
+                put("p_offer_text", offerText)
+                put("p_is_active", activeSwitch.isChecked)
+            }
+
+            connection.outputStream.use {
+                it.write(payload.toString().toByteArray())
+            }
+
+            val code = connection.responseCode
+
+            val response = if (code in 200..299) {
+                connection.inputStream.bufferedReader().use {
+                    it.readText()
+                }
+            } else {
+                connection.errorStream?.bufferedReader()?.use {
+                    it.readText()
+                } ?: "Unknown server error"
+            }
+
+            success = code in 200..299
+
+            if (!success) {
+                errorMessage = "HTTP $code: $response"
+            }
+
+            connection.disconnect()
+
+        } catch (e: Exception) {
+            errorMessage = e.message ?: "Unable to save plan"
+        }
+
+        runOnUiThread {
+
+            savePlanButton.isEnabled = true
+            savePlanButton.text = "SAVE PLAN CHANGES"
+
+            if (success) {
+
+                Toast.makeText(
+                    this@MainActivity,
+                    "Plan updated successfully!",
+                    Toast.LENGTH_LONG
+                ).show()
+
+                loadAdminPlans()
+
+            } else {
+
+                Toast.makeText(
+                    this@MainActivity,
+                    "Plan Save Failed: $errorMessage",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        }
+
+    }.start()
+}
 isChecked = plan.optBoolean("yearly_offer_enabled", true)
 textSize = 14f
 setTextColor(Color.BLACK)
