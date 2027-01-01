@@ -3671,14 +3671,6 @@ private fun createAdminPanel() {
         .setNegativeButton("CLOSE", null)
         .create()
 
-    dialog.show()
-    // KEYBOARD AND INPUT WINDOW FIX
-
-dialog.window?.apply {
-    setSoftInputMode(
-        android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
-    )
-}
 
     // ADMIN DASHBOARD HEADER
 
@@ -3871,6 +3863,13 @@ container.addView(paymentContainer)
 // LOAD PENDING PAYMENTS
 
 loadAdminPendingPayments(paymentContainer)
+
+dialog.show()
+
+dialog.window?.setSoftInputMode(
+    android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+)
+
 }
 
 private fun loadFreeTrialSettings(
