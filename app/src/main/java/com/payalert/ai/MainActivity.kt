@@ -4146,7 +4146,7 @@ fun loadAdminPlans() {
 
         try {
 
-            val url = java.net.URL(
+           val url = java.net.URL(
     "$supabaseUrl/rest/v1/rpc/admin_get_payalert_plans"
 )
 
@@ -4158,15 +4158,11 @@ connection.doOutput = true
 connection.connectTimeout = 15000
 connection.readTimeout = 15000
 
-connection.setRequestProperty(
-    "apikey", supabaseAnonKey
-)
-
+connection.setRequestProperty("apikey", supabaseAnonKey)
 connection.setRequestProperty(
     "Authorization",
     "Bearer ${authAccessToken.orEmpty()}"
 )
-
 connection.setRequestProperty(
     "Content-Type",
     "application/json"
@@ -4174,22 +4170,7 @@ connection.setRequestProperty(
 
 connection.outputStream.use {
     it.write("{}".toByteArray())
-}
-            val connection =
-                url.openConnection() as java.net.HttpURLConnection
-
-            connection.requestMethod = "GET"
-            connection.connectTimeout = 15000
-            connection.readTimeout = 15000
-
-            connection.setRequestProperty(
-                "apikey", supabaseAnonKey
-            )
-
-            connection.setRequestProperty(
-                "Authorization",
-                "Bearer ${authAccessToken.orEmpty()}"
-            )
+} 
 
             val code = connection.responseCode
 
