@@ -4315,7 +4315,180 @@ connection.outputStream.use {
 
                 val offerSwitch = Switch(this).apply {
                     text = "Enable Year
-    
+
+// ==================================
+// SUBSCRIBER STATISTICS DASHBOARD
+// ==================================
+
+val statsHeader = TextView(this).apply {
+    text = "📊 SUBSCRIBER STATISTICS"
+    textSize = 19f
+    setTypeface(null, Typeface.BOLD)
+    setTextColor(Color.rgb(30, 41, 59))
+    setPadding(0, dp(22), 0, dp(12))
+}
+
+container.addView(statsHeader)
+
+val statsStatus = TextView(this).apply {
+    text = "Loading subscriber statistics..."
+    textSize = 13f
+    setTextColor(Color.DKGRAY)
+    setPadding(0, dp(5), 0, dp(10))
+}
+
+container.addView(statsStatus)
+
+val statsContainer = LinearLayout(this).apply {
+    orientation = LinearLayout.VERTICAL
+}
+
+container.addView(statsContainer)
+
+val refreshStatsButton = Button(this).apply {
+    text = "↻ REFRESH STATISTICS"
+    isAllCaps = false
+}
+
+container.addView(refreshStatsButton)
+
+fun loadSubscriberStats() {
+
+    statsStatus.text = "Loading statistics..."
+    statsContainer.removeAllViews()
+    refreshStatsButton.isEnabled = false
+
+    Thread {
+
+        var stats: JSONObject? = null
+        var error: String? = null
+        var connection: java.net.HttpURLConnection? = null
+
+        try {
+
+            val url = java.net.URL(
+                "$supabaseUrl/rest/v1/rpc/admin_get_payalert_subscriber_stats"
+            )
+
+            connection =
+                url.openConnection() as java.net.HttpURLConnection
+
+            connection.requestMethod = "POST"
+            connection.doOutput = true
+            connection.connectTimeout = 15000
+            connection.readTimeout = 15000
+
+            connection.setRequestProperty(
+                "apikey", supabaseAnonKey
+            )
+
+            connection.setRequestProperty(
+                "Authorization",
+                "Bearer ${authAccessToken.orEmpty()}"
+            )
+
+            connection.setRequestProperty(
+                "Content-Type", "application/json"
+            )
+
+            connection.outputStream.use {
+                it.write("{}".toByteArray())
+            }
+
+            val code = connection.responseCode
+
+            val response = if (code in 200..299) {
+                connection.inputStream.bufferedReader().use {
+                    it.readText()
+                }
+            } else {
+                connection.errorStream?.bufferedReader()?.use {
+                    it.readText()
+                } ?: ""
+            }
+
+            if (code in 200..299) {
+                stats = JSONObject(response)
+            } else {
+                error = "HTTP $code: $response"
+            }
+
+        } catch (e: Exception) {
+            error = e.message ?: "Statistics loading failed"
+        } finally {
+            connection?.disconnect()
+        }
+
+        runOnUiThread {
+
+            refreshStatsButton.isEnabled = true
+
+            if (stats == null) {
+                statsStatus.text =
+                    "Unable to load statistics: ${error ?: "Unknown error"}"
+                return@runOnUiThread
+            }
+
+            statsContainer.removeAllViews()
+
+            val items = listOf(
+                "Total Subscribers" to "total_subscribers",
+                "Active Subscribers" to "active_subscribers",
+                "Expired Subscribers" to "expired_subscribers",
+                "Active Free Trial Users" to "trial_users",
+                "Basic Plan" to "basic_subscribers",
+                "Standard Plan" to "standard_subscribers",
+                "Premium Plan" to "premium_subscribers",
+                "Monthly Subscriptions" to "monthly_subscribers",
+                "Yearly Subscriptions" to "yearly_subscribers"
+            )
+
+            for ((title, key) in items) {
+
+                val value = stats!!.optInt(key, 0)
+
+                val card = TextView(this).apply {
+                    text = "$title\n$value"
+                    textSize = 16f
+                    setTypeface(null, Typeface.BOLD)
+                    setTextColor(Color.rgb(30, 41, 59))
+                    setPadding(
+                        dp(16), dp(13), dp(16), dp(13)
+                    )
+                    background = android.graphics.drawable.GradientDrawable().apply {
+                        setColor(Color.rgb(241, 245, 249))
+                        cornerRadius = dp(12).toFloat()
+                        setStroke(dp(1), Color.rgb(226, 232, 240))
+                    }
+                }
+
+                val params = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                )
+
+                params.setMargins(0, dp(5), 0, dp(5))
+
+                statsContainer.addView(card, params)
+            }
+
+            statsStatus.text =
+                "Statistics loaded successfully ✓"
+        }
+
+    }.start()
+}
+
+refreshStatsButton.setOnClickListener {
+    loadSubscriberStats()
+}
+
+loadSubscriberStats()
+
+// ==================================
+// END SUBSCRIBER STATISTICS
+// ==================================
+                    
     // EXISTING PENDING PAYMENTS
 
     val paymentHeader = TextView(this).apply {
