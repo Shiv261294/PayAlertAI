@@ -1662,8 +1662,7 @@ val updateButton = actionButton(
     "UPDATE",
     android.graphics.Color.parseColor("#16A34A")
 )
-private var dashboardUpdateButton: TextView? = null
-
+dashboardUpdateButton = updateButton
 updateButton.setOnClickListener {
     checkForAppUpdate()
 }
