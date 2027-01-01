@@ -5206,9 +5206,11 @@ loadAdminCustomers = {
                 customerStatus.text =
                     "Customer loading failed: ${error ?: "Unknown error"}"
             }
-        }
+                }
 
     }.start()
+
+} // END loadAdminCustomers LAMBDA
 
 // SEARCH AND FILTER
 
@@ -6136,8 +6138,7 @@ private fun downloadAndInstallPayAlert(downloadUrl: String) {
                     .show()
             }
         }
-    }
+        }
 }
 
-}
 }
