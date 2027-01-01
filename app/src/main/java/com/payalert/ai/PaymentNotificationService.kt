@@ -214,6 +214,72 @@ private fun normalizeDigits(input: String): String {
 
     return input.map { digitMaps[it] ?: it }.joinToString("")
 }
+
+private fun buildAnnouncement(
+    amount: String,
+    type: String
+): String {
+
+    val value = try {
+        BigDecimal(amount)
+    } catch (_: Exception) {
+        return ""
+    }
+
+    if (value < BigDecimal.ZERO) return ""
+
+    val rupees = value.toBigInteger()
+    val paise = value
+        .remainder(BigDecimal.ONE)
+        .movePointRight(2)
+        .toInt()
+
+    val prefs = getSharedPreferences(
+        "PayAlertAI",
+        MODE_PRIVATE
+    )
+
+    val language = prefs.getString(
+        "voice_language",
+        "English"
+    ) ?: "English"
+
+    val incoming = type == "INCOMING"
+
+    val amountText = if (paise > 0) {
+        "$rupees ${if (language == "Hindi") "रुपये" else if (language == "Marathi") "रुपये" else "rupees"} $paise ${if (language == "Hindi") "पैसे" else if (language == "Marathi") "पैसे" else "paise"}"
+    } else {
+        "$rupees ${if (language == "Hindi") "रुपये" else if (language == "Marathi") "रुपये" else "rupees"}"
+    }
+
+    return when (language) {
+
+        "Hindi" -> {
+            if (incoming) {
+                "$amountText प्राप्त हुए"
+            } else {
+                "$amountText भेजे गए"
+            }
+        }
+
+        "Marathi" -> {
+            if (incoming) {
+                "$amountText जमा झाले"
+            } else {
+                "$amountText पाठवले गेले"
+            }
+        }
+
+        else -> {
+            if (incoming) {
+                "$amountText received"
+            } else {
+                "$amountText sent"
+            }
+        }
+    }
+}
+    
     override fun onNotificationPosted(sbn: StatusBarNotification) {
 
         try {
