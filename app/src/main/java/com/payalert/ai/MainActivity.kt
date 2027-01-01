@@ -3656,22 +3656,355 @@ Thread {
 
 private fun createAdminPanel() {
 
-    val container = android.widget.LinearLayout(this)
-    container.orientation = android.widget.LinearLayout.VERTICAL
-    container.setPadding(dp(12), dp(10), dp(12), dp(10))
+    val container = LinearLayout(this)
+    container.orientation = LinearLayout.VERTICAL
+    container.setPadding(dp(16), dp(14), dp(16), dp(14))
 
-    val scrollView = android.widget.ScrollView(this)
+    container.setBackgroundColor(Color.WHITE)
+
+    val scrollView = ScrollView(this)
     scrollView.addView(container)
 
-    val dialog = android.app.AlertDialog.Builder(this)
-        .setTitle("PAYALERT AI - ADMIN PANEL")
+    val dialog = AlertDialog.Builder(this)
+        .setTitle("PAYALERT AI - ADMIN CONTROL CENTER")
         .setView(scrollView)
         .setNegativeButton("CLOSE", null)
         .create()
 
     dialog.show()
 
+    // ADMIN DASHBOARD HEADER
+
+    val header = TextView(this).apply {
+        text = "⚙ FREE TRIAL MANAGEMENT"
+        textSize = 18f
+        setTypeface(null, Typeface.BOLD)
+        setTextColor(Color.rgb(30, 41, 59))
+        setPadding(0, dp(12), 0, dp(12))
+    }
+
+    container.addView(header)
+
+    // TRIAL STATUS CARD
+
+    val statusText = TextView(this).apply {
+        text = "Loading Trial Settings..."
+        textSize = 14f
+        setTextColor(Color.rgb(22, 163, 74))
+        setPadding(dp(12), dp(12), dp(12), dp(12))
+        background = rounded(Color.rgb(240, 253, 244), 12)
+    }
+
+    container.addView(statusText)
+
+    // FREE TRIAL SWITCH
+
+    val trialSwitch = Switch(this).apply {
+        text = "Enable Free Trial"
+        textSize = 15f
+        setTextColor(Color.DKGRAY)
+        setPadding(0, dp(16), 0, dp(12))
+    }
+
+    container.addView(trialSwitch)
+
+    // TRIAL DAYS LABEL
+
+    val daysLabel = TextView(this).apply {
+        text = "Trial Duration (Days)"
+        textSize = 14f
+        setTypeface(null, Typeface.BOLD)
+        setTextColor(Color.DKGRAY)
+        setPadding(0, dp(12), 0, dp(8))
+    }
+
+    container.addView(daysLabel)
+
+    // TRIAL DAYS OPTIONS
+
+    val daysSpinner = Spinner(this)
+
+    val dayOptions = arrayOf(
+        "7 Days",
+        "14 Days",
+        "30 Days",
+        "Custom Days"
+    )
+
+    daysSpinner.adapter = android.widget.ArrayAdapter(
+        this,
+        android.R.layout.simple_spinner_dropdown_item,
+        dayOptions
+    )
+
+    container.addView(daysSpinner)
+
+    // CUSTOM DAYS INPUT
+
+    val customDays = EditText(this).apply {
+        hint = "Enter custom days (1-365)"
+        inputType = android.text.InputType.TYPE_CLASS_NUMBER
+        visibility = View.GONE
+        setPadding(dp(12), dp(10), dp(12), dp(10))
+    }
+
+    container.addView(customDays)
+
+    daysSpinner.onItemSelectedListener =
+        object : android.widget.AdapterView.OnItemSelectedListener {
+
+            override fun onItemSelected(
+                parent: android.widget.AdapterView<*>?,
+                view: View?,
+                position: Int,
+                id: Long
+            ) {
+                customDays.visibility =
+                    if (position == 3) View.VISIBLE else View.GONE
+            }
+
+            override fun onNothingSelected(
+                parent: android.widget.AdapterView<*>?
+            ) {}
+        }
+
+    // SAVE BUTTON
+
+    val saveButton = actionButton(
+        "SAVE TRIAL SETTINGS",
+        Color.rgb(22, 163, 74)
+    )
+
+    container.addView(
+        saveButton,
+        LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            dp(48)
+        ).apply {
+            setMargins(0, dp(18), 0, dp(16))
+        }
+    )
+
+    // LOAD CURRENT SETTINGS
+
+    loadFreeTrialSettings(
+        trialSwitch,
+        daysSpinner,
+        customDays,
+        statusText
+    )
+
+    // SAVE SETTINGS
+
+    saveButton.setOnClickListener {
+
+        val selectedDays = when (daysSpinner.selectedItemPosition) {
+            0 -> 7
+            1 -> 14
+            2 -> 30
+            else -> customDays.text.toString().toIntOrNull() ?: 0
+        }
+
+        if (selectedDays !in 1..365) {
+            customDays.error = "Enter days between 1 and 365"
+            return@setOnClickListener
+        }
+
+        saveButton.isEnabled = false
+
+        saveFreeTrialSettings(
+            trialSwitch.isChecked,
+            selectedDays,
+            statusText,
+            saveButton
+        )
+    }
+
+    // EXISTING PENDING PAYMENTS
+
+    val paymentHeader = TextView(this).apply {
+        text = "💳 PAYMENT MANAGEMENT"
+        textSize = 17f
+        setTypeface(null, Typeface.BOLD)
+        setTextColor(Color.rgb(30, 41, 59))
+        setPadding(0, dp(20), 0, dp(12))
+    }
+
+    container.addView(paymentHeader)
+
     loadAdminPendingPayments(container)
+}
+
+private fun loadFreeTrialSettings(
+    trialSwitch: Switch,
+    daysSpinner: Spinner,
+    customDays: EditText,
+    statusText: TextView
+) {
+    Thread {
+        try {
+            val url = java.net.URL(
+                "$supabaseUrl/rest/v1/rpc/get_free_trial_settings"
+            )
+
+            val connection =
+                url.openConnection() as java.net.HttpURLConnection
+
+            connection.requestMethod = "POST"
+            connection.doOutput = true
+
+            connection.setRequestProperty("apikey", supabaseAnonKey)
+            connection.setRequestProperty(
+                "Authorization",
+                "Bearer ${authAccessToken.orEmpty()}"
+            )
+            connection.setRequestProperty(
+                "Content-Type",
+                "application/json"
+            )
+
+            connection.outputStream.use {
+                it.write("{}".toByteArray())
+            }
+
+            val responseCode = connection.responseCode
+
+            val response = (
+                if (responseCode in 200..299)
+                    connection.inputStream
+                else
+                    connection.errorStream
+                ).bufferedReader().use { it.readText() }
+
+            connection.disconnect()
+
+            if (responseCode !in 200..299) {
+                throw Exception(response)
+            }
+
+            val data = JSONObject(response)
+
+            val enabled = data.getBoolean("free_trial_enabled")
+            val days = data.getInt("trial_days")
+
+            runOnUiThread {
+                trialSwitch.isChecked = enabled
+
+                when (days) {
+                    7 -> daysSpinner.setSelection(0)
+                    14 -> daysSpinner.setSelection(1)
+                    30 -> daysSpinner.setSelection(2)
+                    else -> {
+                        daysSpinner.setSelection(3)
+                        customDays.setText(days.toString())
+                    }
+                }
+
+                statusText.text =
+                    "Free Trial: ${if (enabled) "ENABLED" else "DISABLED"} | $days Days"
+            }
+
+        } catch (e: Exception) {
+
+            runOnUiThread {
+                statusText.text = "Failed to load settings: ${e.message}"
+            }
+
+            android.util.Log.e(
+                "PayAlertAI",
+                "Trial settings load failed",
+                e
+            )
+        }
+    }.start()
+}
+
+private fun saveFreeTrialSettings(
+    enabled: Boolean,
+    days: Int,
+    statusText: TextView,
+    saveButton: TextView
+) {
+    Thread {
+        try {
+            val url = java.net.URL(
+                "$supabaseUrl/rest/v1/rpc/update_free_trial_settings"
+            )
+
+            val connection =
+                url.openConnection() as java.net.HttpURLConnection
+
+            connection.requestMethod = "POST"
+            connection.doOutput = true
+
+            connection.setRequestProperty("apikey", supabaseAnonKey)
+            connection.setRequestProperty(
+                "Authorization",
+                "Bearer ${authAccessToken.orEmpty()}"
+            )
+            connection.setRequestProperty(
+                "Content-Type",
+                "application/json"
+            )
+
+            val payload = JSONObject().apply {
+                put("p_enabled", enabled)
+                put("p_days", days)
+            }
+
+            connection.outputStream.use {
+                it.write(payload.toString().toByteArray())
+            }
+
+            val responseCode = connection.responseCode
+
+            val response = (
+                if (responseCode in 200..299)
+                    connection.inputStream
+                else
+                    connection.errorStream
+                ).bufferedReader().use { it.readText() }
+
+            connection.disconnect()
+
+            if (responseCode !in 200..299) {
+                throw Exception(response)
+            }
+
+            runOnUiThread {
+                statusText.text =
+                    "SUCCESS: Free Trial ${if (enabled) "ENABLED" else "DISABLED"} | $days Days"
+
+                saveButton.isEnabled = true
+
+                android.app.AlertDialog.Builder(this)
+                    .setTitle("PayAlert AI")
+                    .setMessage("Free Trial Settings Saved Successfully!")
+                    .setPositiveButton("OK", null)
+                    .show()
+            }
+
+        } catch (e: Exception) {
+
+            runOnUiThread {
+                saveButton.isEnabled = true
+
+                statusText.text = "Save Failed: ${e.message}"
+
+                android.app.AlertDialog.Builder(this)
+                    .setTitle("Save Failed")
+                    .setMessage(e.message ?: "Unknown error")
+                    .setPositiveButton("OK", null)
+                    .show()
+            }
+
+            android.util.Log.e(
+                "PayAlertAI",
+                "Trial settings save failed",
+                e
+            )
+        }
+    }.start()
 }
 
 
