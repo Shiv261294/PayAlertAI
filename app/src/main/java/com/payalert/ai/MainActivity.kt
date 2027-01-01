@@ -4488,6 +4488,615 @@ loadSubscriberStats()
 // ==================================
 // END SUBSCRIBER STATISTICS
 // ==================================
+
+// ==========================================
+// CUSTOMER SUBSCRIPTION MANAGEMENT
+// ==========================================
+
+val customerHeader = TextView(this).apply {
+    text = "👥 CUSTOMER SUBSCRIPTION MANAGEMENT"
+    textSize = 19f
+    setTypeface(null, Typeface.BOLD)
+    setTextColor(Color.rgb(30, 41, 59))
+    setPadding(0, dp(24), 0, dp(12))
+}
+
+container.addView(customerHeader)
+
+val customerSearch = EditText(this).apply {
+    hint = "Search username or email..."
+    textSize = 14f
+    setSingleLine(true)
+}
+
+container.addView(customerSearch)
+
+val customerFilter = Spinner(this)
+
+val filterOptions = listOf(
+    "All Customers",
+    "Active",
+    "Trial",
+    "Expired",
+    "Trial Expired",
+    "Not Subscribed"
+)
+
+customerFilter.adapter = android.widget.ArrayAdapter(
+    this,
+    android.R.layout.simple_spinner_dropdown_item,
+    filterOptions
+)
+
+container.addView(customerFilter)
+
+val customerStatus = TextView(this).apply {
+    text = "Loading customers..."
+    textSize = 13f
+    setTextColor(Color.DKGRAY)
+    setPadding(0, dp(10), 0, dp(8))
+}
+
+container.addView(customerStatus)
+
+val customerContainer = LinearLayout(this).apply {
+    orientation = LinearLayout.VERTICAL
+}
+
+container.addView(customerContainer)
+
+val refreshCustomersButton = actionButton(
+    "↻ REFRESH CUSTOMERS",
+    navy
+)
+
+container.addView(refreshCustomersButton)
+
+var customerData = JSONArray()
+
+fun renderCustomers() {
+
+    customerContainer.removeAllViews()
+
+    val searchText = customerSearch.text.toString()
+        .trim().lowercase()
+
+    val selectedFilter = filterOptions[
+        customerFilter.selectedItemPosition
+    ]
+
+    var visibleCount = 0
+
+    for (i in 0 until customerData.length()) {
+
+        val customer = customerData.getJSONObject(i)
+
+        val username = customer.optString("username")
+        val email = customer.optString("email")
+        val status = customer.optString("status")
+
+        val searchContent =
+            "$username $email".lowercase()
+
+        if (searchText.isNotEmpty() &&
+            !searchContent.contains(searchText)
+        ) continue
+
+        if (selectedFilter != "All Customers") {
+
+            val expectedStatus = when (selectedFilter) {
+                "Active" -> "active"
+                "Trial" -> "trial"
+                "Expired" -> "expired"
+                "Trial Expired" -> "trial_expired"
+                else -> "not_subscribed"
+            }
+
+            if (status != expectedStatus) continue
+        }
+
+        visibleCount++
+
+        val userId = customer.optString("user_id")
+        val planName = customer.optString(
+            "plan_name",
+            "No Paid Plan"
+        )
+
+        val billing = customer.optString(
+            "billing_period",
+            ""
+        )
+
+        val startDate = customer.optString(
+            "subscription_started_at",
+            ""
+        )
+
+        val expiryDate = customer.optString(
+            "subscription_expires_at",
+            ""
+        )
+
+        val trialExpiry = customer.optString(
+            "trial_expires_at",
+            ""
+        )
+
+        val hasPaidSubscription =
+            !customer.isNull("subscription_started_at")
+
+        val cardLayout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(14), dp(14), dp(14))
+
+            background =
+                android.graphics.drawable.GradientDrawable().apply {
+                    setColor(Color.rgb(248, 250, 252))
+                    cornerRadius = dp(14).toFloat()
+                    setStroke(
+                        dp(1),
+                        Color.rgb(226, 232, 240)
+                    )
+                }
+        }
+
+        fun addCustomerText(
+            textValue: String,
+            size: Float,
+            bold: Boolean = false
+        ) {
+            val textView = TextView(this).apply {
+                text = textValue
+                textSize = size
+                setTextColor(Color.rgb(30, 41, 59))
+
+                if (bold) {
+                    setTypeface(null, Typeface.BOLD)
+                }
+
+                setPadding(0, dp(3), 0, dp(3))
+            }
+
+            cardLayout.addView(textView)
+        }
+
+        addCustomerText(
+            username.ifBlank { "Customer" },
+            17f,
+            true
+        )
+
+        addCustomerText(email, 13f)
+
+        addCustomerText(
+            "Plan: $planName",
+            14f,
+            true
+        )
+
+        if (billing.isNotBlank()) {
+            addCustomerText(
+                "Billing: ${billing.uppercase()}",
+                13f
+            )
+        }
+
+        if (startDate.isNotBlank() &&
+            startDate != "null"
+        ) {
+            addCustomerText(
+                "Started: ${startDate.take(10)}",
+                13f
+            )
+        }
+
+        if (expiryDate.isNotBlank() &&
+            expiryDate != "null"
+        ) {
+            addCustomerText(
+                "Expires: ${expiryDate.take(10)}",
+                13f
+            )
+        }
+
+        if (trialExpiry.isNotBlank() &&
+            trialExpiry != "null"
+        ) {
+            addCustomerText(
+                "Trial Expiry: ${trialExpiry.take(10)}",
+                13f
+            )
+        }
+
+        addCustomerText(
+            "Status: ${status.uppercase()}",
+            14f,
+            true
+        )
+
+        if (hasPaidSubscription) {
+
+            val buttonRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                setPadding(0, dp(10), 0, 0)
+            }
+
+            val extendButton = actionButton(
+                "EXTEND",
+                green
+            )
+
+            val cancelButton = actionButton(
+                "CANCEL",
+                Color.rgb(185, 28, 28)
+            )
+
+            buttonRow.addView(
+                extendButton,
+                LinearLayout.LayoutParams(
+                    0,
+                    dp(46),
+                    1f
+                ).apply {
+                    setMargins(0, 0, dp(5), 0)
+                }
+            )
+
+            buttonRow.addView(
+                cancelButton,
+                LinearLayout.LayoutParams(
+                    0,
+                    dp(46),
+                    1f
+                ).apply {
+                    setMargins(dp(5), 0, 0, 0)
+                }
+            )
+
+            cardLayout.addView(buttonRow)
+
+            extendButton.setOnClickListener {
+
+                val daysInput = EditText(this).apply {
+                    hint = "Extension days (1-365)"
+                    inputType = android.text.InputType.TYPE_CLASS_NUMBER
+                    setText("30")
+                }
+
+                android.app.AlertDialog.Builder(this)
+                    .setTitle("Extend Subscription")
+                    .setMessage(
+                        "Customer: $username\nEnter extension days:"
+                    )
+                    .setView(daysInput)
+                    .setNegativeButton("CANCEL", null)
+                    .setPositiveButton("CONFIRM", null)
+                    .create()
+                    .also { extendDialog ->
+
+                        extendDialog.setOnShowListener {
+
+                            extendDialog.getButton(
+                                android.app.AlertDialog.BUTTON_POSITIVE
+                            ).setOnClickListener {
+
+                                val days = daysInput.text
+                                    .toString()
+                                    .toIntOrNull()
+
+                                if (days == null ||
+                                    days !in 1..365
+                                ) {
+                                    daysInput.error =
+                                        "Enter 1 to 365 days"
+                                    return@setOnClickListener
+                                }
+
+                                extendDialog.dismiss()
+
+                                manageCustomerSubscription(
+                                    userId,
+                                    "extend",
+                                    days
+                                )
+                            }
+                        }
+
+                        extendDialog.show()
+                    }
+            }
+
+            cancelButton.setOnClickListener {
+
+                android.app.AlertDialog.Builder(this)
+                    .setTitle("Cancel Subscription?")
+                    .setMessage(
+                        "Are you sure you want to cancel " +
+                        "$username's paid subscription?"
+                    )
+                    .setNegativeButton("NO", null)
+                    .setPositiveButton("YES, CANCEL") { _, _ ->
+
+                        manageCustomerSubscription(
+                            userId,
+                            "cancel",
+                            30
+                        )
+                    }
+                    .show()
+            }
+        }
+
+        val cardParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        )
+
+        cardParams.setMargins(0, dp(7), 0, dp(7))
+
+        customerContainer.addView(
+            cardLayout,
+            cardParams
+        )
+    }
+
+    customerStatus.text =
+        "Showing $visibleCount of ${customerData.length()} customers"
+}
+
+// SECURE EXTEND / CANCEL REQUEST
+
+fun manageCustomerSubscription(
+    userId: String,
+    action: String,
+    days: Int
+) {
+
+    customerStatus.text = "Updating subscription..."
+    refreshCustomersButton.isEnabled = false
+
+    Thread {
+
+        var success = false
+        var message = ""
+
+        var connection: java.net.HttpURLConnection? = null
+
+        try {
+
+            val url = java.net.URL(
+                "$supabaseUrl/rest/v1/rpc/admin_manage_payalert_subscription"
+            )
+
+            connection =
+                url.openConnection() as java.net.HttpURLConnection
+
+            connection.requestMethod = "POST"
+            connection.doOutput = true
+
+            connection.connectTimeout = 15000
+            connection.readTimeout = 15000
+
+            connection.setRequestProperty(
+                "apikey",
+                supabaseAnonKey
+            )
+
+            connection.setRequestProperty(
+                "Authorization",
+                "Bearer ${authAccessToken.orEmpty()}"
+            )
+
+            connection.setRequestProperty(
+                "Content-Type",
+                "application/json"
+            )
+
+            val body = JSONObject().apply {
+                put("p_user_id", userId)
+                put("p_action", action)
+                put("p_days", days)
+            }
+
+            connection.outputStream.use {
+                it.write(
+                    body.toString().toByteArray(Charsets.UTF_8)
+                )
+            }
+
+            val code = connection.responseCode
+
+            val response = if (code in 200..299) {
+                connection.inputStream.bufferedReader().use {
+                    it.readText()
+                }
+            } else {
+                connection.errorStream?.bufferedReader()?.use {
+                    it.readText()
+                } ?: ""
+            }
+
+            success = code in 200..299
+
+            message = if (success) {
+                if (action == "extend") {
+                    "Subscription extended successfully."
+                } else {
+                    "Subscription cancelled successfully."
+                }
+            } else {
+                "Unable to update subscription: $response"
+            }
+
+        } catch (e: Exception) {
+            message = e.message ?: "Network error"
+        } finally {
+            connection?.disconnect()
+        }
+
+        runOnUiThread {
+
+            refreshCustomersButton.isEnabled = true
+
+            android.app.AlertDialog.Builder(this)
+                .setTitle(
+                    if (success) "Success" else "Update Failed"
+                )
+                .setMessage(message)
+                .setPositiveButton("OK", null)
+                .show()
+
+            if (success) {
+                loadAdminCustomers()
+            }
+        }
+
+    }.start()
+}
+
+// LOAD CUSTOMERS FROM SECURE RPC
+
+fun loadAdminCustomers() {
+
+    customerStatus.text = "Loading customers..."
+    customerContainer.removeAllViews()
+    refreshCustomersButton.isEnabled = false
+
+    Thread {
+
+        var result: JSONArray? = null
+        var error: String? = null
+
+        var connection: java.net.HttpURLConnection? = null
+
+        try {
+
+            val url = java.net.URL(
+                "$supabaseUrl/rest/v1/rpc/admin_get_payalert_customers"
+            )
+
+            connection =
+                url.openConnection() as java.net.HttpURLConnection
+
+            connection.requestMethod = "POST"
+            connection.doOutput = true
+
+            connection.connectTimeout = 15000
+            connection.readTimeout = 15000
+
+            connection.setRequestProperty(
+                "apikey",
+                supabaseAnonKey
+            )
+
+            connection.setRequestProperty(
+                "Authorization",
+                "Bearer ${authAccessToken.orEmpty()}"
+            )
+
+            connection.setRequestProperty(
+                "Content-Type",
+                "application/json"
+            )
+
+            connection.outputStream.use {
+                it.write("{}".toByteArray())
+            }
+
+            val code = connection.responseCode
+
+            val response = if (code in 200..299) {
+                connection.inputStream.bufferedReader().use {
+                    it.readText()
+                }
+            } else {
+                connection.errorStream?.bufferedReader()?.use {
+                    it.readText()
+                } ?: ""
+            }
+
+            if (code in 200..299) {
+                result = JSONArray(response)
+            } else {
+                error = "HTTP $code: $response"
+            }
+
+        } catch (e: Exception) {
+            error = e.message ?: "Customer loading failed"
+        } finally {
+            connection?.disconnect()
+        }
+
+        runOnUiThread {
+
+            refreshCustomersButton.isEnabled = true
+
+            if (result != null) {
+                customerData = result!!
+                renderCustomers()
+            } else {
+                customerStatus.text =
+                    "Customer loading failed: ${error ?: "Unknown error"}"
+            }
+        }
+
+    }.start()
+}
+
+// SEARCH AND FILTER
+
+customerSearch.addTextChangedListener(
+    object : android.text.TextWatcher {
+
+        override fun beforeTextChanged(
+            s: CharSequence?,
+            start: Int,
+            count: Int,
+            after: Int
+        ) {}
+
+        override fun onTextChanged(
+            s: CharSequence?,
+            start: Int,
+            before: Int,
+            count: Int
+        ) {
+            renderCustomers()
+        }
+
+        override fun afterTextChanged(
+            s: android.text.Editable?
+        ) {}
+    }
+)
+
+customerFilter.onItemSelectedListener =
+    object : android.widget.AdapterView.OnItemSelectedListener {
+
+        override fun onItemSelected(
+            parent: android.widget.AdapterView<*>?,
+            view: View?,
+            position: Int,
+            id: Long
+        ) {
+            renderCustomers()
+        }
+
+        override fun onNothingSelected(
+            parent: android.widget.AdapterView<*>?
+        ) {}
+    }
+
+refreshCustomersButton.setOnClickListener {
+    loadAdminCustomers()
+}
+
+loadAdminCustomers()
+
+// ==========================================
+// END CUSTOMER SUBSCRIPTION MANAGEMENT
+// ==========================================
                     
     // EXISTING PENDING PAYMENTS
 
