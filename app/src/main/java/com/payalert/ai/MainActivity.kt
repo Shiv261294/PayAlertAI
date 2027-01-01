@@ -3672,6 +3672,13 @@ private fun createAdminPanel() {
         .create()
 
     dialog.show()
+    // KEYBOARD AND INPUT WINDOW FIX
+
+dialog.window?.apply {
+    setSoftInputMode(
+        android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+    )
+}
 
     // ADMIN DASHBOARD HEADER
 
