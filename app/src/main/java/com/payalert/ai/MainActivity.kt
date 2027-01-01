@@ -2416,6 +2416,69 @@ private fun fetchMySubscription(
     }.start()
 }
 
+private fun fetchMyTrialStatus(
+    callback: (JSONObject?, String?) -> Unit
+) {
+    Thread {
+        var result: JSONObject? = null
+        var errorMessage: String? = null
+        var connection: java.net.HttpURLConnection? = null
+
+        try {
+            val url = java.net.URL(
+                "$supabaseUrl/rest/v1/rpc/get_my_payalert_trial_status"
+            )
+
+            connection = url.openConnection()
+                as java.net.HttpURLConnection
+
+            connection.requestMethod = "POST"
+            connection.doOutput = true
+            connection.connectTimeout = 15000
+            connection.readTimeout = 15000
+
+            connection.setRequestProperty("apikey", supabaseAnonKey)
+            connection.setRequestProperty(
+                "Authorization",
+                "Bearer ${authAccessToken.orEmpty()}"
+            )
+            connection.setRequestProperty(
+                "Content-Type",
+                "application/json"
+            )
+
+            connection.outputStream.use {
+                it.write("{}".toByteArray())
+            }
+
+            val code = connection.responseCode
+
+            val response = if (code in 200..299) {
+                connection.inputStream.bufferedReader()
+                    .use { it.readText() }
+            } else {
+                connection.errorStream?.bufferedReader()
+                    ?.use { it.readText() } ?: ""
+            }
+
+            if (code in 200..299) {
+                result = JSONObject(response)
+            } else {
+                errorMessage = "HTTP $code: $response"
+            }
+
+        } catch (e: Exception) {
+            errorMessage = e.message ?: "Connection failed"
+        } finally {
+            connection?.disconnect()
+        }
+
+        runOnUiThread {
+            callback(result, errorMessage)
+        }
+    }.start()
+}
+
 private fun loadSubscriptionNotification(
     content: LinearLayout
 ) {
@@ -2425,23 +2488,6 @@ private fun loadSubscriptionNotification(
         setPadding(dp(15), dp(14), dp(15), dp(14))
         background = gradient(navy, blue, 16)
     }
-
-    card.addView(
-        label(
-            "🔔 SUBSCRIPTION STATUS",
-            17f,
-            Color.WHITE,
-            true
-        )
-    )
-
-    card.addView(
-        label(
-            "Checking subscription...",
-            13f,
-            Color.WHITE
-        )
-    )
 
     content.addView(
         card,
@@ -2453,8 +2499,7 @@ private fun loadSubscriptionNotification(
         }
     )
 
-    fetchMySubscription { subscription, error ->
-
+    fun showHeader() {
         card.removeAllViews()
 
         card.addView(
@@ -2465,64 +2510,83 @@ private fun loadSubscriptionNotification(
                 true
             )
         )
+    }
 
-        if (subscription != null) {
+    fun formatExpiry(rawExpiry: String): String {
+        return try {
+            val datePart = rawExpiry.take(10)
+
+            val date = java.text.SimpleDateFormat(
+                "yyyy-MM-dd",
+                java.util.Locale.ENGLISH
+            ).parse(datePart)
+
+            java.text.SimpleDateFormat(
+                "dd MMMM yyyy",
+                java.util.Locale.ENGLISH
+            ).format(date!!)
+        } catch (e: Exception) {
+            rawExpiry
+        }
+    }
+
+    showHeader()
+
+    card.addView(
+        label(
+            "Checking subscription...",
+            13f,
+            Color.WHITE
+        )
+    )
+
+    // FIRST CHECK: PAID SUBSCRIPTION
+
+    fetchMySubscription { subscription, error ->
+
+        val paidStatus = subscription?.optString(
+            "subscription_status",
+            "unknown"
+        ) ?: "unknown"
+
+        val paidDays = subscription?.optInt(
+            "days_remaining",
+            0
+        ) ?: 0
+
+        if (
+            subscription != null &&
+            paidStatus.equals("active", true) &&
+            paidDays > 0
+        ) {
+
+            showHeader()
 
             val planName = subscription.optString(
                 "plan_name",
                 "Subscription"
             )
 
-            val status = subscription.optString(
-    "subscription_status",
-    "unknown"
-)
-
             val billing = when (
-    subscription.optString("billing_period", "").lowercase()
-) {
-    "monthly" -> "Monthly"
-    "yearly" -> "Yearly"
-    else -> "N/A"
-}
+                subscription.optString(
+                    "billing_period",
+                    ""
+                ).lowercase()
+            ) {
+                "monthly" -> "Monthly"
+                "yearly" -> "Yearly"
+                else -> "N/A"
+            }
 
-            val rawExpiry = subscription.optString(
-    "expires_at",
-    ""
-)
-
-val expiry = try {
-    val datePart = rawExpiry.take(10)
-
-    val date = java.text.SimpleDateFormat(
-        "yyyy-MM-dd",
-        java.util.Locale.ENGLISH
-    ).parse(datePart)
-
-    java.text.SimpleDateFormat(
-        "dd MMMM yyyy",
-        java.util.Locale.ENGLISH
-    ).format(date!!)
-} catch (e: Exception) {
-    rawExpiry
-}
+            val expiry = formatExpiry(
+                subscription.optString("expires_at", "")
+            )
 
             val amount = subscription.optString(
-    "amount",
-    "0"
-)
+                "amount",
+                "0"
+            )
 
-    val daysRemaining = subscription.optInt(
-    "days_remaining",
-    0
-)       
-    card.addView(
-    label(
-        "Days Remaining: $daysRemaining",
-        14f,
-        Color.WHITE
-    )
-)
             card.addView(
                 label(
                     "Plan: $planName",
@@ -2550,7 +2614,15 @@ val expiry = try {
 
             card.addView(
                 label(
-                    "Status: ${status.uppercase()}",
+                    "Days Remaining: $paidDays",
+                    14f,
+                    Color.WHITE
+                )
+            )
+
+            card.addView(
+                label(
+                    "Status: ACTIVE",
                     14f,
                     Color.WHITE,
                     true
@@ -2567,13 +2639,81 @@ val expiry = try {
 
         } else {
 
-            card.addView(
-                label(
-                    error ?: "No active subscription found. Please view plans.",
-                    14f,
-                    Color.WHITE
-                )
-            )
+            // SECOND CHECK: FREE TRIAL
+
+            fetchMyTrialStatus { trial, trialError ->
+
+                showHeader()
+
+                if (
+                    trial != null &&
+                    trial.optBoolean("trial_active", false)
+                ) {
+
+                    val trialDays = trial.optInt(
+                        "days_remaining",
+                        0
+                    )
+
+                    val trialExpiry = formatExpiry(
+                        trial.optString("expires_at", "")
+                    )
+
+                    card.addView(
+                        label(
+                            "Plan: FREE TRIAL",
+                            15f,
+                            Color.WHITE,
+                            true
+                        )
+                    )
+
+                    card.addView(
+                        label(
+                            "Days Remaining: $trialDays",
+                            15f,
+                            Color.WHITE,
+                            true
+                        )
+                    )
+
+                    card.addView(
+                        label(
+                            "Status: TRIAL ACTIVE",
+                            14f,
+                            Color.WHITE,
+                            true
+                        )
+                    )
+
+                    card.addView(
+                        label(
+                            "Valid Until: $trialExpiry",
+                            14f,
+                            Color.WHITE
+                        )
+                    )
+
+                } else {
+
+                    card.addView(
+                        label(
+                            "Your subscription or free trial has expired.",
+                            14f,
+                            Color.WHITE,
+                            true
+                        )
+                    )
+
+                    card.addView(
+                        label(
+                            "Please upgrade your plan to continue.",
+                            14f,
+                            Color.WHITE
+                        )
+                    )
+                }
+            }
         }
     }
 }
