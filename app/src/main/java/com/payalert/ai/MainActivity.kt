@@ -4539,12 +4539,9 @@ container.addView(refreshCustomersButton)
 var customerData = JSONArray()
 // CUSTOMER MANAGEMENT FUNCTION REFERENCES
 
-lateinit var renderCustomers: () -> Unit
-
-lateinit var loadAdminCustomers: () -> Unit
-
-lateinit var manageCustomerSubscription:
-    (String, String, Int) -> Unit
+var renderCustomers: () -> Unit = {}
+var loadAdminCustomers: () -> Unit = {}
+var manageCustomerSubscription: (String, String, Int) -> Unit = { _, _, _ -> }
 
 renderCustomers = {
 
