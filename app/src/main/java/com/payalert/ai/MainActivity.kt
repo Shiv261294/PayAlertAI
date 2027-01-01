@@ -4471,11 +4471,6 @@ savePlanButton.setOnClickListener {
 
     }.start()
 }
-isChecked = plan.optBoolean("yearly_offer_enabled", true)
-textSize = 14f
-setTextColor(Color.BLACK)
-                }
-card.addView(offerSwitch)
 
             } // END PLAN FOR LOOP
 
@@ -5214,7 +5209,6 @@ loadAdminCustomers = {
         }
 
     }.start()
-}
 
 // SEARCH AND FILTER
 
@@ -6145,4 +6139,5 @@ private fun downloadAndInstallPayAlert(downloadUrl: String) {
     }
 }
 
+}
 }
