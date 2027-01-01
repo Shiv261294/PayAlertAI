@@ -1665,7 +1665,7 @@ val updateButton = actionButton(
 )
 
 updateButton.setOnClickListener {
-    checkForAppUpdate()
+    checkForAppUpdate(updateButton)
 }
 
         addWeightedCard(actionRow, refreshButton)
@@ -4041,8 +4041,15 @@ private fun processAdminPayment(
 }
 
 // ONLINE UPDATE CHECK FUNCTION
-private fun checkForAppUpdate() {
-    
+private fun checkForAppUpdate(updateButton: TextView) {
+    updateButton.apply {
+    text = "CHECKING..."
+    isEnabled = false
+    backgroundTintList =
+        android.content.res.ColorStateList.valueOf(
+            android.graphics.Color.GRAY
+        )
+}
 
     Toast.makeText(
         this,
@@ -4130,14 +4137,14 @@ private fun checkForAppUpdate() {
             runOnUiThread {
 
                 if (comparison > 0 && downloadUrl.isNotEmpty()) {
-                    dashboardUpdateButton?.apply {
+                    updateButton.apply {
     text = "UPDATE AVAILABLE"
     isEnabled = true
     backgroundTintList =
         android.content.res.ColorStateList.valueOf(
             android.graphics.Color.parseColor("#F59E0B")
         )
-                    }
+}
 
                     AlertDialog.Builder(this)
                         .setTitle("PayAlert AI Update Available")
@@ -4155,7 +4162,7 @@ private fun checkForAppUpdate() {
                         .show()
 
                 } else if (comparison <= 0) {
-                    dashboardUpdateButton?.apply {
+                    updateButton.apply {
     text = "UP TO DATE"
     isEnabled = true
     backgroundTintList =
@@ -4186,7 +4193,7 @@ private fun checkForAppUpdate() {
         } catch (e: Exception) {
 
             runOnUiThread {
-                dashboardUpdateButton?.apply {
+                updateButton.apply {
     text = "RETRY UPDATE"
     isEnabled = true
     backgroundTintList =
