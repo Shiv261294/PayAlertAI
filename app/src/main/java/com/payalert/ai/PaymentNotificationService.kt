@@ -13,8 +13,50 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.security.MessageDigest
+import android.speech.tts.TextToSpeech
+import java.math.BigDecimal
 
 class PaymentNotificationService : NotificationListenerService() {
+
+    override fun onCreate() {
+    super.onCreate()
+
+    textToSpeech = TextToSpeech(this) { status ->
+
+        if (status == TextToSpeech.SUCCESS) {
+
+            ttsReady = true
+
+            loadVoiceLanguage()
+        }
+    }
+    }
+
+private fun loadVoiceLanguage() {
+
+    val prefs = getSharedPreferences(
+        "PayAlertAI",
+        MODE_PRIVATE
+    )
+
+    voiceLanguage = prefs.getString(
+        "voice_language",
+        "English"
+    ) ?: "English"
+
+    val locale = when (voiceLanguage) {
+        "Hindi" -> Locale("hi", "IN")
+        "Marathi" -> Locale("mr", "IN")
+        else -> Locale("en", "IN")
+    }
+
+    textToSpeech?.language = locale
+}
+    
+    private var textToSpeech: TextToSpeech? = null
+private var ttsReady = false
+
+private var voiceLanguage = "English"
 
     private val incomingWords = listOf(
 
@@ -409,4 +451,14 @@ val fingerprint = MessageDigest
         // Sound unavailable
     }
 }
+
+override fun onDestroy() {
+    textToSpeech?.stop()
+    textToSpeech?.shutdown()
+    textToSpeech = null
+    ttsReady = false
+
+    super.onDestroy()
+}
+    
 }
