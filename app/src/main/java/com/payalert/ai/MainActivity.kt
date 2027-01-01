@@ -4300,6 +4300,18 @@ isChecked = plan.optBoolean("yearly_offer_enabled", true)
 textSize = 14f
 setTextColor(Color.BLACK)
                 }
+card.addView(offerSwitch)
+
+            } // END PLAN FOR LOOP
+
+        } // END runOnUiThread
+
+    }.start() // END THREAD
+
+} // END loadAdminPlans FUNCTION
+
+loadAdminPlans()
+                
 // ==================================
 // SUBSCRIBER STATISTICS DASHBOARD
 // ==================================
