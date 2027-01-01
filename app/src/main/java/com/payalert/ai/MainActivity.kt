@@ -4537,8 +4537,16 @@ val refreshCustomersButton = actionButton(
 container.addView(refreshCustomersButton)
 
 var customerData = JSONArray()
+// CUSTOMER MANAGEMENT FUNCTION REFERENCES
 
-fun renderCustomers() {
+lateinit var renderCustomers: () -> Unit
+
+lateinit var loadAdminCustomers: () -> Unit
+
+lateinit var manageCustomerSubscription:
+    (String, String, Int) -> Unit
+
+renderCustomers = {
 
     customerContainer.removeAllViews()
 
@@ -4831,11 +4839,7 @@ fun renderCustomers() {
 
 // SECURE EXTEND / CANCEL REQUEST
 
-fun manageCustomerSubscription(
-    userId: String,
-    action: String,
-    days: Int
-) {
+manageCustomerSubscription = { userId, action, days ->
 
     customerStatus.text = "Updating subscription..."
     refreshCustomersButton.isEnabled = false
@@ -4941,7 +4945,7 @@ fun manageCustomerSubscription(
 
 // LOAD CUSTOMERS FROM SECURE RPC
 
-fun loadAdminCustomers() {
+loadAdminCustomers = {
 
     customerStatus.text = "Loading customers..."
     customerContainer.removeAllViews()
