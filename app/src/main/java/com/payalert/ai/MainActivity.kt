@@ -3742,31 +3742,51 @@ private fun createAdminPanel() {
     // CUSTOM DAYS INPUT
 
     val customDays = EditText(this).apply {
-        hint = "Enter custom days (1-365)"
-        inputType = android.text.InputType.TYPE_CLASS_NUMBER
-        visibility = View.GONE
-        setPadding(dp(12), dp(10), dp(12), dp(10))
+    hint = "Enter custom trial days (1-365)"
+    inputType = android.text.InputType.TYPE_CLASS_NUMBER
+    isFocusable = true
+    isFocusableInTouchMode = true
+    isClickable = true
+    isEnabled = true
+    showSoftInputOnFocus = true
+    textSize = 16f
+    setSingleLine(true)
+    setPadding(dp(12), dp(10), dp(12), dp(10))
+
+    setOnClickListener {
+        requestFocus()
+
+        val imm = getSystemService(
+            android.content.Context.INPUT_METHOD_SERVICE
+        ) as android.view.inputmethod.InputMethodManager
+
+        imm.showSoftInput(
+            this,
+            android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT
+        )
     }
+}
 
     container.addView(customDays)
 
     daysSpinner.onItemSelectedListener =
-        object : android.widget.AdapterView.OnItemSelectedListener {
+    object : android.widget.AdapterView.OnItemSelectedListener {
 
-            override fun onItemSelected(
-                parent: android.widget.AdapterView<*>?,
-                view: View?,
-                position: Int,
-                id: Long
-            ) {
-                customDays.visibility =
-                    if (position == 3) View.VISIBLE else View.GONE
-            }
-
-            override fun onNothingSelected(
-                parent: android.widget.AdapterView<*>?
-            ) {}
+        override fun onItemSelected(
+            parent: android.widget.AdapterView<*>,
+            view: android.view.View?,
+            position: Int,
+            id: Long
+        ) {
+            customDays.visibility =
+                if (position == 3) android.view.View.VISIBLE
+                else android.view.View.GONE
         }
+
+        override fun onNothingSelected(
+            parent: android.widget.AdapterView<*>
+        ) {}
+    }
 
     // SAVE BUTTON
 
