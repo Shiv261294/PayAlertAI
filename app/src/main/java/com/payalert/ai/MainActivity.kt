@@ -1207,20 +1207,53 @@ private fun createLoginForm() {
             login.text = "LOGIN"
 
             if (success) {
-                Toast.makeText(
-                    this,
-                    message,
-                    Toast.LENGTH_SHORT
-                ).show()
 
-                createDashboard()
-            } else {
-                Toast.makeText(
-                    this,
-                    message,
-                    Toast.LENGTH_LONG
-                ).show()
-            }
+    login.isEnabled = false
+    login.text = "CHECKING ACCESS..."
+
+    checkMyPayAlertAccess { access, error ->
+
+        login.isEnabled = true
+        login.text = "LOGIN"
+
+        if (access == null) {
+
+            Toast.makeText(
+                this,
+                "Access verification failed: ${error ?: "Please try again"}",
+                Toast.LENGTH_LONG
+            ).show()
+
+        } else if (access.optBoolean("access_allowed", false)) {
+
+            Toast.makeText(
+                this,
+                "Login successful",
+                Toast.LENGTH_SHORT
+            ).show()
+
+            createDashboard()
+
+        } else {
+
+            Toast.makeText(
+                this,
+                "Your Trial or Subscription has expired. Please select a plan.",
+                Toast.LENGTH_LONG
+            ).show()
+
+            createSubscriptionScreen()
+        }
+    }
+
+} else {
+
+    Toast.makeText(
+        this,
+        message,
+        Toast.LENGTH_SHORT
+    ).show()
+}
         }
     }
 
@@ -2469,6 +2502,69 @@ private fun fetchMyTrialStatus(
 
         } catch (e: Exception) {
             errorMessage = e.message ?: "Connection failed"
+        } finally {
+            connection?.disconnect()
+        }
+
+        runOnUiThread {
+            callback(result, errorMessage)
+        }
+    }.start()
+}
+
+private fun checkMyPayAlertAccess(
+    callback: (JSONObject?, String?) -> Unit
+) {
+    Thread {
+        var result: JSONObject? = null
+        var errorMessage: String? = null
+        var connection: java.net.HttpURLConnection? = null
+
+        try {
+            val url = java.net.URL(
+                "$supabaseUrl/rest/v1/rpc/check_my_payalert_access"
+            )
+
+            connection = url.openConnection()
+                as java.net.HttpURLConnection
+
+            connection.requestMethod = "POST"
+            connection.doOutput = true
+            connection.connectTimeout = 15000
+            connection.readTimeout = 15000
+
+            connection.setRequestProperty("apikey", supabaseAnonKey)
+            connection.setRequestProperty(
+                "Authorization",
+                "Bearer ${authAccessToken.orEmpty()}"
+            )
+            connection.setRequestProperty(
+                "Content-Type",
+                "application/json"
+            )
+
+            connection.outputStream.use {
+                it.write("{}".toByteArray())
+            }
+
+            val code = connection.responseCode
+
+            val response = if (code in 200..299) {
+                connection.inputStream.bufferedReader()
+                    .use { it.readText() }
+            } else {
+                connection.errorStream?.bufferedReader()
+                    ?.use { it.readText() } ?: ""
+            }
+
+            if (code in 200..299) {
+                result = JSONObject(response)
+            } else {
+                errorMessage = "HTTP $code: $response"
+            }
+
+        } catch (e: Exception) {
+            errorMessage = e.message ?: "Access verification failed"
         } finally {
             connection?.disconnect()
         }
