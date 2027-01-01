@@ -40,6 +40,7 @@ import android.content.pm.PackageManager
 import androidx.core.content.FileProvider
 class MainActivity : Activity() {
     // DASHBOARD UPDATE BUTTON
+private var dashboardUpdateButton: TextView? = null
 
 // PayAlert AI Authentication
 
