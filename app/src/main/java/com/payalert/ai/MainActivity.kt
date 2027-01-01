@@ -4040,11 +4040,116 @@ private fun processAdminPayment(
 // ONLINE UPDATE CHECK FUNCTION
 private fun checkForAppUpdate() {
 
-    AlertDialog.Builder(this)
-        .setTitle("PayAlert AI Update")
-        .setMessage("Online Update System is being configured.")
-        .setPositiveButton("OK", null)
-        .show()
+    android.widget.Toast.makeText(
+        this,
+        "Checking for updates...",
+        android.widget.Toast.LENGTH_SHORT
+    ).show()
+
+    Thread {
+
+        try {
+            val url = java.net.URL(
+                "https://api.github.com/repos/Shiv261294/PayAlertAI/releases/latest"
+            )
+
+            val connection = url.openConnection()
+                as java.net.HttpURLConnection
+
+            connection.requestMethod = "GET"
+            connection.connectTimeout = 15000
+            connection.readTimeout = 15000
+            connection.setRequestProperty(
+                "Accept",
+                "application/vnd.github+json"
+            )
+
+            val response = connection.inputStream
+                .bufferedReader()
+                .use { it.readText() }
+
+            connection.disconnect()
+
+            val release = org.json.JSONObject(response)
+
+            val latestVersion = release
+                .getString("tag_name")
+                .removePrefix("v")
+
+            val currentVersion = packageManager
+                .getPackageInfo(packageName, 0)
+                .versionName ?: "1.0"
+
+            val latestParts = latestVersion
+                .split(".")
+                .map { it.toIntOrNull() ?: 0 }
+
+            val currentParts = currentVersion
+                .split(".")
+                .map { it.toIntOrNull() ?: 0 }
+
+            var comparison = 0
+
+            for (i in 0 until maxOf(
+                latestParts.size,
+                currentParts.size
+            )) {
+
+                val latest = latestParts.getOrElse(i) { 0 }
+                val current = currentParts.getOrElse(i) { 0 }
+
+                if (latest > current) {
+                    comparison = 1
+                    break
+                }
+
+                if (latest < current) {
+                    comparison = -1
+                    break
+                }
+            }
+
+            runOnUiThread {
+
+                if (comparison > 0) {
+
+                    AlertDialog.Builder(this)
+                        .setTitle("PayAlert AI Update Available")
+                        .setMessage(
+                            "New Version: $latestVersion\n" +
+                            "Current Version: $currentVersion\n\n" +
+                            "A new update is available."
+                        )
+                        .setPositiveButton("OK", null)
+                        .show()
+
+                } else {
+
+                    AlertDialog.Builder(this)
+                        .setTitle("PayAlert AI")
+                        .setMessage(
+                            "Your app is already up to date.\n" +
+                            "Current Version: $currentVersion"
+                        )
+                        .setPositiveButton("OK", null)
+                        .show()
+                }
+            }
+
+        } catch (e: Exception) {
+
+            runOnUiThread {
+                AlertDialog.Builder(this)
+                    .setTitle("Update Check Failed")
+                    .setMessage(
+                        "Unable to check for updates.\n\n${e.message}"
+                    )
+                    .setPositiveButton("OK", null)
+                    .show()
+            }
+        }
+
+    }.start()
 }
 
 }
