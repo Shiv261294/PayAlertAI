@@ -40,7 +40,7 @@ import android.content.pm.PackageManager
 import androidx.core.content.FileProvider
 class MainActivity : Activity() {
     // DASHBOARD UPDATE BUTTON
-private var dashboardUpdateButton: android.view.View? = null
+
 // PayAlert AI Authentication
 
 private val supabaseUrl =
@@ -1662,7 +1662,7 @@ val updateButton = actionButton(
     "UPDATE",
     android.graphics.Color.parseColor("#16A34A")
 )
-dashboardUpdateButton = updateButton
+
 updateButton.setOnClickListener {
     checkForAppUpdate()
 }
@@ -4041,14 +4041,7 @@ private fun processAdminPayment(
 
 // ONLINE UPDATE CHECK FUNCTION
 private fun checkForAppUpdate() {
-    dashboardUpdateButton?.apply {
-    text = "CHECKING..."
-    isEnabled = false
-    backgroundTintList =
-        android.content.res.ColorStateList.valueOf(
-            android.graphics.Color.GRAY
-        )
-    }
+    
 
     Toast.makeText(
         this,
