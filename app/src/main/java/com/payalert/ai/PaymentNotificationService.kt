@@ -215,6 +215,24 @@ private fun normalizeDigits(input: String): String {
     return input.map { digitMaps[it] ?: it }.joinToString("")
 }
 
+private fun speakAnnouncement(
+    amount: String,
+    type: String
+) {
+    if (!ttsReady) return
+
+    val message = buildAnnouncement(amount, type)
+
+    if (message.isBlank()) return
+
+    textToSpeech?.speak(
+        message,
+        TextToSpeech.QUEUE_ADD,
+        null,
+        "PAYALERT_${System.currentTimeMillis()}"
+    )
+}
+
 private fun buildAnnouncement(
     amount: String,
     type: String
@@ -365,6 +383,7 @@ val reference = referenceRegex
             )
 
             playAlertSound(type)
+            speakAnnouncement(amount, type)
 
         } catch (_: Exception) {
             // Ignore malformed notifications safely
