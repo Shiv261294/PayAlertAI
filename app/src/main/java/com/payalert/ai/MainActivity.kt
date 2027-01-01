@@ -39,6 +39,8 @@ import android.os.Environment
 import android.content.pm.PackageManager
 import androidx.core.content.FileProvider
 class MainActivity : Activity() {
+    // DASHBOARD UPDATE BUTTON
+private var dashboardUpdateButton: Button? = null
 // PayAlert AI Authentication
 
 private val supabaseUrl =
@@ -1660,6 +1662,7 @@ val updateButton = actionButton(
     "UPDATE",
     android.graphics.Color.parseColor("#16A34A")
 )
+dashboardUpdateButton = updateButton
 
 updateButton.setOnClickListener {
     checkForAppUpdate()
@@ -4039,6 +4042,14 @@ private fun processAdminPayment(
 
 // ONLINE UPDATE CHECK FUNCTION
 private fun checkForAppUpdate() {
+    dashboardUpdateButton?.apply {
+    text = "CHECKING..."
+    isEnabled = false
+    backgroundTintList =
+        android.content.res.ColorStateList.valueOf(
+            android.graphics.Color.GRAY
+        )
+    }
 
     Toast.makeText(
         this,
@@ -4126,6 +4137,14 @@ private fun checkForAppUpdate() {
             runOnUiThread {
 
                 if (comparison > 0 && downloadUrl.isNotEmpty()) {
+                    dashboardUpdateButton?.apply {
+    text = "UPDATE AVAILABLE"
+    isEnabled = true
+    backgroundTintList =
+        android.content.res.ColorStateList.valueOf(
+            android.graphics.Color.parseColor("#F59E0B")
+        )
+                    }
 
                     AlertDialog.Builder(this)
                         .setTitle("PayAlert AI Update Available")
@@ -4143,6 +4162,14 @@ private fun checkForAppUpdate() {
                         .show()
 
                 } else if (comparison <= 0) {
+                    dashboardUpdateButton?.apply {
+    text = "UP TO DATE"
+    isEnabled = true
+    backgroundTintList =
+        android.content.res.ColorStateList.valueOf(
+            android.graphics.Color.parseColor("#16A34A")
+        )
+                    }
 
                     AlertDialog.Builder(this)
                         .setTitle("PayAlert AI")
@@ -4166,6 +4193,14 @@ private fun checkForAppUpdate() {
         } catch (e: Exception) {
 
             runOnUiThread {
+                dashboardUpdateButton?.apply {
+    text = "RETRY UPDATE"
+    isEnabled = true
+    backgroundTintList =
+        android.content.res.ColorStateList.valueOf(
+            android.graphics.Color.GRAY
+        )
+                }
                 AlertDialog.Builder(this)
                     .setTitle("Update Check Failed")
                     .setMessage(e.message ?: "Unable to check updates.")
