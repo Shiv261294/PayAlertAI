@@ -925,16 +925,45 @@ override fun onCreate(savedInstanceState: Bundle?) {
     if (sessionExists) {
         refreshAuthSession { success, message ->
             if (success) {
-                createDashboard()
-            } else {
-                createAuthScreen()
 
-                Toast.makeText(
-                    this,
-                    message,
-                    Toast.LENGTH_LONG
-                ).show()
-            }
+    checkMyPayAlertAccess { access, error ->
+
+        if (access == null) {
+
+            createAuthScreen()
+
+            Toast.makeText(
+                this,
+                "Access verification failed. Please login again. ${error ?: ""}",
+                Toast.LENGTH_LONG
+            ).show()
+
+        } else if (access.optBoolean("access_allowed", false)) {
+
+            createDashboard()
+
+        } else {
+
+            createSubscriptionScreen()
+
+            Toast.makeText(
+                this,
+                "Your Trial or Subscription has expired. Please select a plan.",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+
+} else {
+
+    createAuthScreen()
+
+    Toast.makeText(
+        this,
+        message,
+        Toast.LENGTH_LONG
+    ).show()
+}
         }
     } else {
         createAuthScreen()
