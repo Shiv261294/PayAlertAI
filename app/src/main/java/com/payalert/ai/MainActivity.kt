@@ -3832,7 +3832,18 @@ private fun createAdminPanel() {
 
     container.addView(paymentHeader)
 
-    loadAdminPendingPayments(container)
+// SEPARATE PAYMENT CONTAINER
+
+val paymentContainer = LinearLayout(this).apply {
+    orientation = LinearLayout.VERTICAL
+    setPadding(0, dp(8), 0, dp(12))
+}
+
+container.addView(paymentContainer)
+
+// LOAD PENDING PAYMENTS
+
+loadAdminPendingPayments(paymentContainer)
 }
 
 private fun loadFreeTrialSettings(
