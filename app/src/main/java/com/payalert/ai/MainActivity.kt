@@ -5214,7 +5214,7 @@ loadAdminCustomers = {
         }
 
     }.start()
-
+}
 
 // SEARCH AND FILTER
 
