@@ -15,6 +15,8 @@ import java.util.Locale
 import java.security.MessageDigest
 import android.speech.tts.TextToSpeech
 import java.math.BigDecimal
+import android.speech.tts.UtteranceProgressListener
+import android.util.Log
 
 class PaymentNotificationService : NotificationListenerService() {
 
@@ -24,11 +26,30 @@ class PaymentNotificationService : NotificationListenerService() {
     textToSpeech = TextToSpeech(this) { status ->
 
         if (status == TextToSpeech.SUCCESS) {
+    ttsReady = true
+    loadVoiceLanguage()
 
-            ttsReady = true
+    textToSpeech?.setOnUtteranceProgressListener(
+        object : UtteranceProgressListener() {
 
-            loadVoiceLanguage()
+            override fun onStart(utteranceId: String?) {
+                Log.d("PayAlertTTS", "Voice Started: $utteranceId")
+            }
+
+            override fun onDone(utteranceId: String?) {
+                Log.d("PayAlertTTS", "Voice Completed: $utteranceId")
+            }
+
+            override fun onError(utteranceId: String?) {
+                Log.e("PayAlertTTS", "Voice Error: $utteranceId")
+            }
         }
+    )
+
+    Log.d("PayAlertTTS", "TTS Engine Initialized")
+} else {
+    Log.e("PayAlertTTS", "TTS Initialization Failed: $status")
+}
     }
     }
 
@@ -50,7 +71,12 @@ private fun loadVoiceLanguage() {
         else -> Locale("en", "IN")
     }
 
-    textToSpeech?.language = locale
+    val result = textToSpeech?.setLanguage(locale) ?: TextToSpeech.ERROR
+
+Log.d(
+    "PayAlertTTS",
+    "Selected Language: $voiceLanguage, Language Result: $result"
+)
 }
     
     private var textToSpeech: TextToSpeech? = null
