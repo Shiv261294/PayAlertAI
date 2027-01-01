@@ -4104,6 +4104,195 @@ private fun createAdminPanel() {
         )
     }
 
+// =====================================
+// PLAN MANAGEMENT
+// =====================================
+
+val planHeader = TextView(this).apply {
+    text = "💎 PLAN MANAGEMENT"
+    textSize = 18f
+    setTypeface(null, Typeface.BOLD)
+    setTextColor(Color.rgb(30, 41, 59))
+    setPadding(0, dp(24), 0, dp(12))
+}
+
+container.addView(planHeader)
+
+val planStatus = TextView(this).apply {
+    text = "Loading subscription plans..."
+    textSize = 13f
+    setTextColor(Color.rgb(37, 99, 235))
+    setPadding(dp(12), dp(10), dp(12), dp(10))
+    background = rounded(Color.rgb(239, 246, 255), 12)
+}
+
+container.addView(planStatus)
+
+val planContainer = LinearLayout(this).apply {
+    orientation = LinearLayout.VERTICAL
+}
+
+container.addView(planContainer)
+
+fun loadAdminPlans() {
+
+    planContainer.removeAllViews()
+    planStatus.text = "Loading subscription plans..."
+
+    Thread {
+
+        var plans: JSONArray? = null
+        var error: String? = null
+
+        try {
+
+            val url = java.net.URL(
+                "$supabaseUrl/rest/v1/subscription_plans" +
+                "?select=id,plan_code,plan_name,monthly_price,yearly_price,yearly_offer_enabled,offer_text,is_active" +
+                "&order=sort_order.asc"
+            )
+
+            val connection =
+                url.openConnection() as java.net.HttpURLConnection
+
+            connection.requestMethod = "GET"
+            connection.connectTimeout = 15000
+            connection.readTimeout = 15000
+
+            connection.setRequestProperty(
+                "apikey", supabaseAnonKey
+            )
+
+            connection.setRequestProperty(
+                "Authorization",
+                "Bearer ${authAccessToken.orEmpty()}"
+            )
+
+            val code = connection.responseCode
+
+            val response = if (code in 200..299) {
+                connection.inputStream.bufferedReader().use {
+                    it.readText()
+                }
+            } else {
+                connection.errorStream?.bufferedReader()?.use {
+                    it.readText()
+                } ?: ""
+            }
+
+            if (code in 200..299) {
+                plans = JSONArray(response)
+            } else {
+                error = "HTTP $code: $response"
+            }
+
+            connection.disconnect()
+
+        } catch (e: Exception) {
+            error = e.message ?: "Unable to load plans"
+        }
+
+        runOnUiThread {
+
+            planContainer.removeAllViews()
+
+            if (plans == null) {
+                planStatus.text = "Error: ${error ?: "Unknown error"}"
+                planStatus.setTextColor(Color.RED)
+                return@runOnUiThread
+            }
+
+            if (plans!!.length() == 0) {
+                planStatus.text = "No subscription plans found."
+                return@runOnUiThread
+            }
+
+            planStatus.text =
+                "Edit plan details and save your changes."
+
+            for (i in 0 until plans!!.length()) {
+
+                val plan = plans!!.optJSONObject(i) ?: continue
+
+                val planId = plan.optString("id")
+
+                val card = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(14), dp(14), dp(14), dp(14))
+                    background = rounded(
+                        Color.rgb(248, 250, 252),
+                        14
+                    )
+                }
+
+                val params = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                )
+
+                params.setMargins(0, dp(8), 0, dp(10))
+
+                planContainer.addView(card, params)
+
+                val title = TextView(this).apply {
+                    text = plan.optString("plan_name")
+                    textSize = 17f
+                    setTypeface(null, Typeface.BOLD)
+                    setTextColor(Color.rgb(30, 41, 59))
+                }
+
+                card.addView(title)
+
+                fun inputField(
+                    hintText: String,
+                    value: String,
+                    numeric: Boolean = false
+                ): EditText {
+
+                    return EditText(this).apply {
+                        hint = hintText
+                        setText(value)
+                        textSize = 14f
+                        setSingleLine(true)
+                        setPadding(
+                            dp(12), dp(9),
+                            dp(12), dp(9)
+                        )
+
+                        if (numeric) {
+                            inputType =
+                                android.text.InputType.TYPE_CLASS_NUMBER or
+                                android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
+                        }
+                    }
+                }
+
+                val nameInput = inputField(
+                    "Plan Name",
+                    plan.optString("plan_name")
+                )
+
+                card.addView(nameInput)
+
+                val monthlyInput = inputField(
+                    "Monthly Price",
+                    plan.optString("monthly_price"),
+                    true
+                )
+
+                card.addView(monthlyInput)
+
+                val yearlyInput = inputField(
+                    "Yearly Price",
+                    plan.optString("yearly_price"),
+                    true
+                )
+
+                card.addView(yearlyInput)
+
+                val offerSwitch = Switch(this).apply {
+                    text = "Enable Year
+    
     // EXISTING PENDING PAYMENTS
 
     val paymentHeader = TextView(this).apply {
