@@ -370,6 +370,18 @@ private fun buildAnnouncement(
 
             val message = "$title $text $bigText $subText"
             Log.d(
+    "PayAlertDuplicate",
+    "SOURCE=${sbn.packageName} | TITLE=$title | TEXT=$text | BIGTEXT=$bigText | SUBTEXT=$subText"
+)
+
+Handler(Looper.getMainLooper()).post {
+    Toast.makeText(
+        applicationContext,
+        message,
+        Toast.LENGTH_LONG
+    ).show()
+}
+            Log.d(
     "PayAlertMonitor",
     "NOTIFICATION CONTENT: $message"
 )
