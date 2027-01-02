@@ -19,6 +19,14 @@ import android.speech.tts.UtteranceProgressListener
 import android.util.Log
 
 class PaymentNotificationService : NotificationListenerService() {
+    override fun onListenerConnected() {
+    super.onListenerConnected()
+
+    Log.d(
+        "PayAlertMonitor",
+        "NOTIFICATION LISTENER CONNECTED SUCCESSFULLY"
+    )
+    }
 
     override fun onCreate() {
     super.onCreate()
@@ -325,6 +333,10 @@ private fun buildAnnouncement(
 }
     
     override fun onNotificationPosted(sbn: StatusBarNotification) {
+        Log.d(
+    "PayAlertMonitor",
+    "NOTIFICATION RECEIVED FROM: ${sbn.packageName}"
+)
 
         try {
 
@@ -350,6 +362,10 @@ private fun buildAnnouncement(
             )?.toString() ?: ""
 
             val message = "$title $text $bigText $subText"
+            Log.d(
+    "PayAlertMonitor",
+    "NOTIFICATION CONTENT: $message"
+)
             val lower = message.lowercase(Locale.ROOT)
 
             // Identify payment direction
@@ -411,8 +427,12 @@ val reference = referenceRegex
             playAlertSound(type)
             speakAnnouncement(amount, type)
 
-        } catch (_: Exception) {
-            // Ignore malformed notifications safely
+        } catch (e: Exception) {
+    Log.e(
+        "PayAlertMonitor",
+        "NOTIFICATION PROCESSING ERROR",
+        e
+    )
         }
     }
 
