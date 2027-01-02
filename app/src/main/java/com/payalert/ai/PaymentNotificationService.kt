@@ -356,6 +356,10 @@ class PaymentNotificationService : NotificationListenerService() {
             )?.toString() ?: ""
 
             val message = "$title $text $bigText $subText"
+            Log.d("PayAlertDebug", "PACKAGE=${sbn.packageName}")
+Log.d("PayAlertDebug", "TITLE=$title")
+Log.d("PayAlertDebug", "TEXT=$text")
+Log.d("PayAlertDebug", "BIGTEXT=$bigText")
 
             Log.d(
                 TAG,
