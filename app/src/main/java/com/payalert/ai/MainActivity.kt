@@ -51,6 +51,7 @@ private val supabaseAnonKey =
 "sb_publishable_54vGk5z4bpBA6KHt26NERA_X7cX8Cvd"
 
 private var authAccessToken: String? = null
+private var authDeviceSessionId: String? = null    
 private var authRefreshToken: String? = null
 private var authUserId: String? = null
 private var currentUsername: String? = null
@@ -103,6 +104,7 @@ put("access_token", authAccessToken)
 put("refresh_token", authRefreshToken)
 put("user_id", authUserId)
 put("username", currentUsername)
+put("device_session_id", authDeviceSessionId ?: "")
 }
 
 val cipher = Cipher.getInstance("AES/GCM/NoPadding")  
@@ -181,7 +183,9 @@ val encryptedText = prefs.getString(
     authRefreshToken = session.optString("refresh_token")  
     authUserId = session.optString("user_id")  
     currentUsername = session.optString("username")  
-
+authDeviceSessionId =
+    json.optString("device_session_id", "").takeIf { it.isNotBlank() }
+    
     !authAccessToken.isNullOrBlank() &&  
         !authRefreshToken.isNullOrBlank()  
 
@@ -204,6 +208,7 @@ authAccessToken = null
 authRefreshToken = null  
 authUserId = null  
 currentUsername = null
+authDeviceSessionId = null    
 
 }
 
@@ -460,7 +465,9 @@ callAuthFunction(
     authRefreshToken = session.optString("refresh_token")  
     authUserId = response.optString("user_id")  
     currentUsername = response.optString("username", username)
-
+authDeviceSessionId =
+    response.optString("device_session_id", "").takeIf { it.isNotBlank() }
+    
 saveAuthSession()
 callback(
 true,
