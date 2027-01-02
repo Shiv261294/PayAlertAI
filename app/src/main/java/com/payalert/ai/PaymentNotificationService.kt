@@ -392,8 +392,6 @@ val normalized = normalizeDigits(message)
 
             // Extract amount
 
-            val normalized = normalizeDigits(message)
-
             val match = amountRegex.find(normalized)
 
 val amount = if (match != null) {
