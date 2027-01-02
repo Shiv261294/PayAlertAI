@@ -3003,7 +3003,35 @@ private fun updateDashboard() {
                 )  
             )  
         }  
+// Payment Confirmation Status
 
+val isBankConfirmed = item.optBoolean(
+    "bank_confirmed",
+    false
+)
+
+val paymentStatus = TextView(this).apply {
+
+    text = if (isBankConfirmed) {
+        "🟢 Bank Confirmed"
+    } else {
+        "🟡 UPI Notification Received"
+    }
+
+    textSize = 12f
+
+    setTextColor(
+        android.graphics.Color.parseColor(
+            if (isBankConfirmed) "#16A34A" else "#D97706"
+        )
+    )
+
+    setTypeface(null, android.graphics.Typeface.BOLD)
+
+    setPadding(0, 6, 0, 4)
+}
+
+details.addView(paymentStatus)
         row.addView(  
             details,  
             LinearLayout.LayoutParams(  
