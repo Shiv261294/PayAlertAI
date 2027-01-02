@@ -1,5 +1,5 @@
 package com.payalert.ai
-
+import android.widget.Toast
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.media.AudioManager
@@ -337,6 +337,13 @@ private fun buildAnnouncement(
     "PayAlertMonitor",
     "NOTIFICATION RECEIVED FROM: ${sbn.packageName}"
 )
+        Handler(Looper.getMainLooper()).post {
+    Toast.makeText(
+        applicationContext,
+        "Notification Source: ${sbn.packageName}",
+        Toast.LENGTH_LONG
+    ).show()
+        }
 
         try {
 
