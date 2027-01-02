@@ -38,9 +38,7 @@ import java.io.FileOutputStream
 import android.os.Environment
 import android.content.pm.PackageManager
 import androidx.core.content.FileProvider
-import java.net.HttpURLConnection
-import java.net.URL
-import org.json.JSONObject
+
 
 class MainActivity : Activity() {
     // DASHBOARD UPDATE BUTTON
