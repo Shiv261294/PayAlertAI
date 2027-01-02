@@ -372,28 +372,45 @@ Log.d("PayAlertDebug", "BIGTEXT=$bigText")
 
             val type = when {
 
-                outgoingWords.any {
-                    lower.contains(it)
-                } -> "OUTGOING"
+    Regex(
+        """\bsent\s+[₹]?\s*[0-9][0-9,]*(?:\.[0-9]{1,2})?\s+to you\b""",
+        RegexOption.IGNORE_CASE
+    ).containsMatchIn(normalized) -> "INCOMING"
 
-                incomingWords.any {
-                    lower.contains(it)
-                } -> "INCOMING"
+    incomingWords.any {
+        lower.contains(it)
+    } -> "INCOMING"
 
-                else -> return
-            }
+    outgoingWords.any {
+        lower.contains(it)
+    } -> "OUTGOING"
+
+    else -> return
+}
 
             // Extract amount
 
             val normalized = normalizeDigits(message)
 
-            val match = amountRegex.find(normalized) ?: return
+            val match = amountRegex.find(normalized)
 
-            val amount = (
-                match.groupValues[1].ifBlank {
-                    match.groupValues[2]
-                }
-            ).replace(",", "")
+val amount = if (match != null) {
+
+    (
+        match.groupValues[1].ifBlank {
+            match.groupValues[2]
+        }
+    ).replace(",", "")
+
+} else {
+
+    val phonePeMatch = Regex(
+        """\bsent\s+[₹]?\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)\s+to you\b""",
+        RegexOption.IGNORE_CASE
+    ).find(normalized) ?: return
+
+    phonePeMatch.groupValues[1].replace(",", "")
+}
 
             val amountValue = try {
                 BigDecimal(amount)
