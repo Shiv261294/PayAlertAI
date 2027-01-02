@@ -368,6 +368,8 @@ Log.d("PayAlertDebug", "BIGTEXT=$bigText")
 
             val lower = message.lowercase(Locale.ROOT)
 
+val normalized = normalizeDigits(message)
+            
             // Identify transaction direction
 
             val type = when {
