@@ -457,180 +457,183 @@ class PaymentNotificationService : NotificationListenerService() {
     // ==========================================
 
     private fun savePayment(
-        amount: String,
-        type: String,
-        appName: String,
-        notificationKey: String,
-        notificationTime: Long,
-        reference: String,
-        message: String,
-        packageName: String
-    ): Boolean {
+    amount: String,
+    type: String,
+    appName: String,
+    notificationKey: String,
+    notificationTime: Long,
+    reference: String,
+    message: String,
+    packageName: String
+): Boolean {
 
-        val prefs = getSharedPreferences(
-            PREFS,
-            MODE_PRIVATE
-        )
+    val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
 
-        val payments = JSONArray(
-            prefs.getString("payments", "[]") ?: "[]"
-        )
+    val payments = JSONArray(
+        prefs.getString("payments", "[]") ?: "[]"
+    )
 
-        val currentIds = reference
+    val currentIds = reference
+        .split("|")
+        .filter { it.isNotBlank() }
+        .toSet()
+
+    val normalizedAmount = BigDecimal(amount)
+        .stripTrailingZeros()
+        .toPlainString()
+
+    val isBankConfirmation = appName == "Bank SMS"
+
+    val fingerprint = createHash(
+        "$packageName|${message.trim().lowercase(Locale.ROOT)}"
+    )
+
+    for (i in 0 until payments.length()) {
+
+        val old = payments.optJSONObject(i) ?: continue
+
+        val oldAmount = try {
+            BigDecimal(old.optString("amount"))
+                .stripTrailingZeros()
+                .toPlainString()
+        } catch (_: Exception) {
+            old.optString("amount")
+        }
+
+        val oldType = old.optString("type")
+
+        val oldIds = old.optString("reference")
             .split("|")
             .filter { it.isNotBlank() }
             .toSet()
 
-        val normalizedAmount = BigDecimal(amount)
-            .stripTrailingZeros()
-            .toPlainString()
+        val exactDuplicate =
+            old.optString("notificationFingerprint") == fingerprint
 
-        val messageFingerprint = createHash(
-            "$packageName|${message.trim().lowercase(Locale.ROOT)}"
-        )
+        val sameIdentifier =
+            currentIds.isNotEmpty() &&
+            oldIds.isNotEmpty() &&
+            currentIds.intersect(oldIds).isNotEmpty()
 
-        // Search all saved transactions
+        val samePayment =
+            sameIdentifier &&
+            normalizedAmount == oldAmount &&
+            type == oldType
 
-        for (i in 0 until payments.length()) {
+        if (exactDuplicate || samePayment) {
 
-            val old = payments.optJSONObject(i) ?: continue
-
-            val oldAmount = try {
-
-                BigDecimal(
-                    old.optString("amount")
-                ).stripTrailingZeros().toPlainString()
-
-            } catch (_: Exception) {
-
-                old.optString("amount")
+            // Merge identifiers
+            if (samePayment) {
+                old.put(
+                    "reference",
+                    (oldIds + currentIds).distinct().joinToString("|")
+                )
             }
 
-            val oldType = old.optString("type")
+            // Update the SAME entry when Bank SMS arrives
+            if (isBankConfirmation) {
 
-            val oldReference = old.optString("reference")
+                old.put("bank_confirmed", true)
 
-            val oldIds = oldReference
-                .split("|")
-                .filter { it.isNotBlank() }
-                .toSet()
-
-            val oldFingerprint =
-                old.optString("notificationFingerprint")
-
-            // Level 1: Exact notification fingerprint
-
-            val exactNotificationDuplicate =
-                oldFingerprint.isNotBlank() &&
-                oldFingerprint == messageFingerprint
-
-            // Level 2: UTR / Reference / Transaction ID
-
-            val sameTransactionIdentifier =
-                currentIds.isNotEmpty() &&
-                oldIds.isNotEmpty() &&
-                currentIds.intersect(oldIds).isNotEmpty()
-
-            // A shared identifier alone must also agree
-            // on amount and payment direction.
-
-            val samePaymentByIdentifier =
-                sameTransactionIdentifier &&
-                normalizedAmount == oldAmount &&
-                type == oldType
-
-            if (
-                exactNotificationDuplicate ||
-                samePaymentByIdentifier
-            ) {
-
-                // Merge all identifiers without changing
-                // the first notification's app name.
-
-                if (samePaymentByIdentifier) {
-
-                    val mergedIds = (oldIds + currentIds)
-                        .distinct()
-
-                    old.put(
-                        "reference",
-                        mergedIds.joinToString("|")
-                    )
-                }
-
-                prefs.edit()
-                    .putString("payments", payments.toString())
-                    .apply()
-
-                Log.d(
-                    DUPLICATE_TAG,
-                    "DUPLICATE BLOCKED: $normalizedAmount"
+                old.put(
+                    "bank_confirmed_at",
+                    System.currentTimeMillis()
                 )
 
-                return false
+                old.put(
+                    "confirmation_source",
+                    "Bank SMS"
+                )
+
+                old.put(
+                    "payment_status",
+                    "BANK_CONFIRMED"
+                )
             }
-        }
 
-        // No reliable matching identifier:
-        // preserve a separate transaction rather than
-        // incorrectly merging two genuine payments.
+            prefs.edit()
+                .putString("payments", payments.toString())
+                .apply()
 
-        val record = JSONObject().apply {
-
-            put("amount", normalizedAmount)
-
-            put("type", type)
-
-            put("app", appName)
-
-            put(
-                "date",
-                SimpleDateFormat(
-                    "dd-MM-yyyy hh:mm a",
-                    Locale.getDefault()
-                ).format(Date(notificationTime))
+            Log.d(
+                DUPLICATE_TAG,
+                "Existing payment updated. BankConfirmed=$isBankConfirmation"
             )
 
-            put("timestamp", notificationTime)
-
-            put("reference", reference)
-
-            put("notificationFingerprint", messageFingerprint)
-
-            put("notificationKey", notificationKey)
-
-            put("sourcePackage", packageName)
+            // No second sound or voice
+            return false
         }
-
-        payments.put(record)
-
-        // Keep latest 500 records
-
-        val limited = JSONArray()
-
-        val start = maxOf(
-            0,
-            payments.length() - 500
-        )
-
-        for (i in start until payments.length()) {
-
-            limited.put(
-                payments.getJSONObject(i)
-            )
-        }
-
-        prefs.edit()
-            .putString("payments", limited.toString())
-            .apply()
-
-        Log.d(
-            DUPLICATE_TAG,
-            "NEW PAYMENT SAVED: $appName $normalizedAmount"
-        )
-
-        return true
     }
+
+    // New payment entry
+    val record = JSONObject().apply {
+
+        put("amount", normalizedAmount)
+        put("type", type)
+        put("app", appName)
+
+        put(
+            "date",
+            SimpleDateFormat(
+                "dd-MM-yyyy hh:mm a",
+                Locale.getDefault()
+            ).format(Date(notificationTime))
+        )
+
+        put("timestamp", notificationTime)
+        put("reference", reference)
+
+        put("notificationFingerprint", fingerprint)
+        put("notificationKey", notificationKey)
+        put("sourcePackage", packageName)
+
+        put("bank_confirmed", isBankConfirmation)
+
+        put(
+            "payment_status",
+            if (isBankConfirmation) {
+                "BANK_CONFIRMED"
+            } else {
+                "UPI_NOTIFICATION_RECEIVED"
+            }
+        )
+
+        put(
+            "confirmation_source",
+            if (isBankConfirmation) "Bank SMS" else ""
+        )
+
+        put(
+            "bank_confirmed_at",
+            if (isBankConfirmation) {
+                System.currentTimeMillis()
+            } else {
+                0L
+            }
+        )
+    }
+
+    payments.put(record)
+
+    val limited = JSONArray()
+
+    val start = maxOf(0, payments.length() - 500)
+
+    for (i in start until payments.length()) {
+        limited.put(payments.getJSONObject(i))
+    }
+
+    prefs.edit()
+        .putString("payments", limited.toString())
+        .apply()
+
+    Log.d(
+        TAG,
+        "NEW PAYMENT: $normalizedAmount Status=${record.optString("payment_status")}"
+    )
+
+    return true
+}
 
     // ==========================================
     // HASH GENERATION
