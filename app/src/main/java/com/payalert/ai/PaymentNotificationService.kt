@@ -415,18 +415,19 @@ val reference = referenceRegex
     ?.getOrNull(1)
     ?: ""
 
-            savePayment(
-                amount = amount,
-                type = type,
-                appName = appName,
-                notificationKey = sbn.key,
-                notificationTime = sbn.postTime,
-                reference = reference
-            )
+            val isNewPayment = savePayment(
+    amount = amount,
+    type = type,
+    appName = appName,
+    notificationKey = sbn.key,
+    notificationTime = sbn.postTime,
+    reference = reference
+)
 
-            playAlertSound(type)
-            speakAnnouncement(amount, type)
-
+if (isNewPayment) {
+    playAlertSound(type)
+    speakAnnouncement(amount, type)
+}
         } catch (e: Exception) {
     Log.e(
         "PayAlertMonitor",
@@ -454,94 +455,173 @@ val reference = referenceRegex
     }
 
     private fun savePayment(
-        amount: String,
-        type: String,
-        appName: String,
-        notificationKey: String,
-        notificationTime: Long,
-        reference: String
-    ) {
+    amount: String,
+    type: String,
+    appName: String,
+    notificationKey: String,
+    notificationTime: Long,
+    reference: String
+): Boolean {
 
-        val prefs = getSharedPreferences(
-            "PayAlertAI",
-            MODE_PRIVATE
-        )
+    val prefs = getSharedPreferences(
+        "PayAlertAI",
+        MODE_PRIVATE
+    )
 
-        val fingerprintSource = if (reference.isNotBlank()) {
+    val payments = JSONArray(
+        prefs.getString("payments", "[]") ?: "[]"
+    )
 
-    "$appName|$amount|$type|${reference.trim().uppercase(Locale.ROOT)}"
-
-} else {
-
-    "$notificationKey|$notificationTime|$amount|$type"
-}
-
-val fingerprint = MessageDigest
-    .getInstance("SHA-256")
-    .digest(fingerprintSource.toByteArray())
-    .joinToString("") {
-        "%02x".format(it)
+    val normalizedAmount = try {
+        BigDecimal(amount).stripTrailingZeros().toPlainString()
+    } catch (_: Exception) {
+        amount
     }
 
-        // Prevent duplicate notification processing
+    val cleanReference = reference
+        .trim()
+        .uppercase(Locale.ROOT)
 
-        val savedIds = JSONArray(
-            prefs.getString("processed_notifications", "[]") ?: "[]"
-        )
+    val isSms = appName.contains(
+        "message",
+        ignoreCase = true
+    ) || appName.contains(
+        "sms",
+        ignoreCase = true
+    )
 
-        for (i in 0 until savedIds.length()) {
-            if (savedIds.optString(i) == fingerprint) return
+    val finalAppName = if (isSms) {
+        "Bank SMS"
+    } else {
+        appName
+    }
+
+    val dateFormat = SimpleDateFormat(
+        "dd-MM-yyyy hh:mm a",
+        Locale.getDefault()
+    )
+
+    // Check existing transactions
+
+    for (i in 0 until payments.length()) {
+
+        val old = payments.optJSONObject(i) ?: continue
+
+        val oldAmount = try {
+            BigDecimal(
+                old.optString("amount")
+            ).stripTrailingZeros().toPlainString()
+        } catch (_: Exception) {
+            old.optString("amount")
         }
 
-        val payments = JSONArray(
-            prefs.getString("payments", "[]") ?: "[]"
+        val oldType = old.optString("type")
+
+        val oldReference = old.optString("reference")
+            .trim()
+            .uppercase(Locale.ROOT)
+
+        val oldTime = old.optLong(
+            "timestamp",
+            0L
         )
 
-        val record = JSONObject().apply {
+        val timeDifference = if (oldTime > 0L) {
+            kotlin.math.abs(notificationTime - oldTime)
+        } else {
+            Long.MAX_VALUE
+        }
 
-            put("amount", amount)
-            put("type", type)
-            put("app", appName)
+        val samePaymentByReference =
+            cleanReference.isNotBlank() &&
+            oldReference.isNotBlank() &&
+            cleanReference == oldReference &&
+            normalizedAmount == oldAmount &&
+            type == oldType
 
-            put(
-                "date",
-                SimpleDateFormat(
-                    "dd-MM-yyyy hh:mm a",
-                    Locale.getDefault()
-                ).format(Date(notificationTime))
+        val differentSource =
+            old.optString("app") != finalAppName
+
+        val samePaymentByTime =
+            cleanReference.isBlank() &&
+            oldReference.isBlank() &&
+            normalizedAmount == oldAmount &&
+            type == oldType &&
+            differentSource &&
+            timeDifference <= 120000L
+
+        if (samePaymentByReference || samePaymentByTime) {
+
+            // Prefer UPI app name over Bank SMS
+
+            if (old.optString("app") == "Bank SMS" &&
+                finalAppName != "Bank SMS"
+            ) {
+                old.put("app", finalAppName)
+            }
+
+            if (oldReference.isBlank() &&
+                cleanReference.isNotBlank()
+            ) {
+                old.put("reference", cleanReference)
+            }
+
+            old.put("timestamp", notificationTime)
+
+            prefs.edit()
+                .putString("payments", payments.toString())
+                .apply()
+
+            Log.d(
+                "PayAlertDuplicate",
+                "Duplicate payment detected and merged"
             )
 
-            put("reference", reference)
+            return false
         }
+    }
 
-        payments.put(record)
+    // Save new transaction
 
-        // Keep only latest 500 transactions
+    val record = JSONObject().apply {
 
-        val limitedPayments = JSONArray()
+        put("amount", normalizedAmount)
+        put("type", type)
+        put("app", finalAppName)
 
-        val start = maxOf(0, payments.length() - 500)
+        put(
+            "date",
+            dateFormat.format(Date(notificationTime))
+        )
 
-        for (i in start until payments.length()) {
-            limitedPayments.put(payments.getJSONObject(i))
-        }
+        put("timestamp", notificationTime)
+        put("reference", cleanReference)
+    }
 
-        // Keep only latest 500 duplicate fingerprints
+    payments.put(record)
 
-        val updatedIds = JSONArray()
+    // Keep latest 500 transactions
 
-        val idStart = maxOf(0, savedIds.length() - 499)
+    val limitedPayments = JSONArray()
 
-        for (i in idStart until savedIds.length()) {
-            updatedIds.put(savedIds.optString(i))
-        }
+    val start = maxOf(0, payments.length() - 500)
 
-        updatedIds.put(fingerprint)
+    for (i in start until payments.length()) {
+        limitedPayments.put(
+            payments.getJSONObject(i)
+        )
+    }
 
-        prefs.edit()
-            .putString("payments", limitedPayments.toString())
-            .putString("processed_notifications", updatedIds.toString())
-            .apply()
+    prefs.edit()
+        .putString("payments", limitedPayments.toString())
+        .apply()
+
+    Log.d(
+        "PayAlertDuplicate",
+        "New payment saved: $finalAppName - $normalizedAmount"
+    )
+
+    return true
     }
 
     private fun playAlertSound(type: String) {
