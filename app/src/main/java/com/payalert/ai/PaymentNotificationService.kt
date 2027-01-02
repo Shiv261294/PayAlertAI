@@ -1,5 +1,5 @@
 package com.payalert.ai
-import android.widget.Toast
+
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.media.AudioManager
@@ -7,350 +7,337 @@ import android.media.ToneGenerator
 import android.os.Handler
 import android.os.Looper
 import android.app.Notification
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import android.util.Log
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.security.MessageDigest
-import android.speech.tts.TextToSpeech
 import java.math.BigDecimal
-import android.speech.tts.UtteranceProgressListener
-import android.util.Log
 
 class PaymentNotificationService : NotificationListenerService() {
-    override fun onListenerConnected() {
-    super.onListenerConnected()
 
-    Log.d(
-        "PayAlertMonitor",
-        "NOTIFICATION LISTENER CONNECTED SUCCESSFULLY"
-    )
+    companion object {
+        private const val TAG = "PayAlertMonitor"
+        private const val DUPLICATE_TAG = "PayAlertDuplicate"
+        private const val PREFS = "PayAlertAI"
+    }
+
+    private var textToSpeech: TextToSpeech? = null
+    private var ttsReady = false
+    private var voiceLanguage = "English"
+
+    // ==========================================
+    // NOTIFICATION LISTENER
+    // ==========================================
+
+    override fun onListenerConnected() {
+        super.onListenerConnected()
+
+        Log.d(TAG, "NOTIFICATION LISTENER CONNECTED")
     }
 
     override fun onCreate() {
-    super.onCreate()
+        super.onCreate()
 
-    textToSpeech = TextToSpeech(this) { status ->
+        textToSpeech = TextToSpeech(this) { status ->
 
-        if (status == TextToSpeech.SUCCESS) {
-    ttsReady = true
-    loadVoiceLanguage()
+            if (status == TextToSpeech.SUCCESS) {
 
-    textToSpeech?.setOnUtteranceProgressListener(
-        object : UtteranceProgressListener() {
+                ttsReady = true
 
-            override fun onStart(utteranceId: String?) {
-                Log.d("PayAlertTTS", "Voice Started: $utteranceId")
-            }
+                loadVoiceLanguage()
 
-            override fun onDone(utteranceId: String?) {
-                Log.d("PayAlertTTS", "Voice Completed: $utteranceId")
-            }
+                textToSpeech?.setOnUtteranceProgressListener(
 
-            override fun onError(utteranceId: String?) {
-                Log.e("PayAlertTTS", "Voice Error: $utteranceId")
+                    object : UtteranceProgressListener() {
+
+                        override fun onStart(utteranceId: String?) {
+                            Log.d("PayAlertTTS", "Voice Started")
+                        }
+
+                        override fun onDone(utteranceId: String?) {
+                            Log.d("PayAlertTTS", "Voice Completed")
+                        }
+
+                        override fun onError(utteranceId: String?) {
+                            Log.e("PayAlertTTS", "Voice Error")
+                        }
+                    }
+                )
+
+                Log.d("PayAlertTTS", "TTS Initialized")
+
+            } else {
+
+                Log.e("PayAlertTTS", "TTS Initialization Failed")
             }
         }
-    )
-
-    Log.d("PayAlertTTS", "TTS Engine Initialized")
-} else {
-    Log.e("PayAlertTTS", "TTS Initialization Failed: $status")
-}
-    }
     }
 
-private fun loadVoiceLanguage() {
+    private fun loadVoiceLanguage() {
 
-    val prefs = getSharedPreferences(
-        "PayAlertAI",
-        MODE_PRIVATE
-    )
+        val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
 
-    voiceLanguage = prefs.getString(
-        "voice_language",
-        "English"
-    ) ?: "English"
+        voiceLanguage = prefs.getString(
+            "voice_language",
+            "English"
+        ) ?: "English"
 
-    val locale = when (voiceLanguage) {
-        "Hindi" -> Locale("hi", "IN")
-        "Marathi" -> Locale("mr", "IN")
-        else -> Locale("en", "IN")
+        val locale = when (voiceLanguage) {
+
+            "Hindi" -> Locale("hi", "IN")
+
+            "Marathi" -> Locale("mr", "IN")
+
+            else -> Locale("en", "IN")
+        }
+
+        val result = textToSpeech?.setLanguage(locale)
+            ?: TextToSpeech.ERROR
+
+        Log.d(
+            "PayAlertTTS",
+            "Language=$voiceLanguage Result=$result"
+        )
     }
 
-    val result = textToSpeech?.setLanguage(locale) ?: TextToSpeech.ERROR
-
-Log.d(
-    "PayAlertTTS",
-    "Selected Language: $voiceLanguage, Language Result: $result"
-)
-}
-    
-    private var textToSpeech: TextToSpeech? = null
-private var ttsReady = false
-
-private var voiceLanguage = "English"
+    // ==========================================
+    // PAYMENT KEYWORDS
+    // ==========================================
 
     private val incomingWords = listOf(
 
-    // English
-    "received", "credited", "deposited",
-    "money received", "amount received",
-    "added to your account", "payment received",
-    "cashback received", "credit alert",
-    "credited to your account", "upi received",
-            "sent you",
-    "received from",
-    "has sent you",
-    "money added",
+        "received",
+        "credited",
+        "deposited",
+        "money received",
+        "amount received",
+        "payment received",
+        "received from",
+        "credited by",
+        "credited to your account",
+        "money added",
+        "upi received",
 
-    // Hindi
-    "पैसे मिले", "राशि प्राप्त", "जमा हुए",
-    "जमा किया गया", "पैसे प्राप्त", "खाते में जमा",
-    "रकम जमा", "प्राप्त हुए",
+        "पैसे मिले",
+        "राशि प्राप्त",
+        "जमा हुए",
+        "खाते में जमा",
 
-    // Marathi
-    "पैसे मिळाले", "रक्कम जमा",
-    "खात्यात जमा", "रक्कम प्राप्त",
-    "जमा झाले", "खात्यात जमा झाले",
-    "पैसे जमा झाले", "रक्कम मिळाली",
+        "पैसे मिळाले",
+        "रक्कम जमा",
+        "खात्यात जमा",
+        "रक्कम मिळाली",
 
-    // Gujarati
-    "પૈસા મળ્યા", "રકમ જમા",
-    "ખાતામાં જમા", "રકમ પ્રાપ્ત",
-    "જમા થયા", "પૈસા જમા થયા",
-    "ખાતામાં જમા થયા", "રકમ મળી",
+        "પૈસા મળ્યા",
+        "રકમ જમા",
+        "ખાતામાં જમા"
+    )
 
-    // Bengali
-    "টাকা পেয়েছেন", "টাকা জমা",
-    "অ্যাকাউন্টে জমা", "টাকা পেয়েছেন",
-    "জমা হয়েছে", "অর্থ জমা",
+    private val outgoingWords = listOf(
 
-    // Tamil
-    "பணம் பெறப்பட்டது", "தொகை வரவு",
-    "கணக்கில் வரவு", "பணம் வந்தது",
-    "வரவு வைக்கப்பட்டது",
+        "debited",
+        "debited by",
+        "money transferred",
+        "amount transferred",
+        "transfer successful",
+        "paid successfully",
+        "debit alert",
+        "upi payment sent",
+        "sent to",
+        "payment sent",
 
-    // Telugu
-    "డబ్బు అందింది", "మొత్తం జమ",
-    "ఖాతాలో జమ", "డబ్బు జమ",
-    "ఖాతాకు జమ చేయబడింది",
+        "भेजे",
+        "डेबिट",
+        "भुगतान किया",
+        "पैसे भेजे",
 
-    // Kannada
-    "ಹಣ ಸ್ವೀಕರಿಸಲಾಗಿದೆ", "ಹಣ ಜಮಾ",
-    "ಖಾತೆಗೆ ಜಮಾ", "ಹಣ ಬಂದಿದೆ",
-    "ಖಾತೆಯಲ್ಲಿ ಜಮಾ",
+        "पैसे पाठवले",
+        "रक्कम वजा",
+        "खात्यातून वजा",
 
-    // Malayalam
-    "പണം ലഭിച്ചു", "തുക ക്രെഡിറ്റ്",
-    "അക്കൗണ്ടിൽ നിക്ഷേപിച്ചു",
-    "പണം അക്കൗണ്ടിൽ ലഭിച്ചു",
+        "પૈસા મોકલ્યા",
+        "રકમ કપાઈ"
+    )
 
-    // Punjabi
-    "ਪੈਸੇ ਮਿਲੇ", "ਰਕਮ ਜਮ੍ਹਾਂ",
-    "ਖਾਤੇ ਵਿੱਚ ਜਮ੍ਹਾਂ", "ਪੈਸੇ ਜਮ੍ਹਾਂ ਹੋਏ",
-
-    // Urdu
-    "رقم موصول", "پیسے موصول",
-    "اکاؤنٹ میں جمع", "رقم جمع ہوئی",
-
-    // Odia
-    "ଟଙ୍କା ମିଳିଲା", "ଟଙ୍କା ଜମା",
-    "ଖାତାରେ ଜମା", "ରାଶି ଜମା ହେଲା"
-)
-
-private val outgoingWords = listOf(
-
-    // English
-    "debited", 
-    "money transferred",
-    "amount transferred", "transfer successful",
-    "paid successfully", "debit alert",
-    "debited from your account", "upi payment sent",
-
-    // Hindi
-    "भेजे", "डेबिट", "भुगतान किया",
-    "राशि भेजी", "पैसे भेजे",
-    "खाते से कटे", "राशि काटी गई",
-    "भुगतान सफल",
-
-    // Marathi
-    "पैसे पाठवले", "रक्कम वजा",
-    "खात्यातून वजा", "पेमेंट केले",
-    "रक्कम पाठवली", "पैसे कापले",
-    "खात्यातून पैसे गेले",
-
-    // Gujarati
-    "પૈસા મોકલ્યા", "રકમ કપાઈ",
-    "ખાતામાંથી કપાયા", "ચુકવણી કરી",
-    "પૈસા કપાયા", "ચુકવણી સફળ",
-
-    // Bengali
-    "টাকা পাঠানো হয়েছে", "টাকা কেটে নেওয়া",
-    "পেমেন্ট করা হয়েছে", "টাকা পাঠিয়েছেন",
-    "অ্যাকাউন্ট থেকে কাটা হয়েছে",
-
-    // Tamil
-    "பணம் அனுப்பப்பட்டது", "தொகை பற்று",
-    "பணம் செலுத்தப்பட்டது", "பணம் அனுப்பியுள்ளீர்கள்",
-    "தொகை கழிக்கப்பட்டது",
-
-    // Telugu
-    "డబ్బు పంపబడింది", "మొత్తం డెబిట్",
-    "చెల్లింపు పూర్తయింది", "డబ్బు కట్",
-    "ఖాతా నుండి డెబిట్",
-
-    // Kannada
-    "ಹಣ ಕಳುಹಿಸಲಾಗಿದೆ", "ಹಣ ಕಡಿತ",
-    "ಪಾವತಿ ಮಾಡಲಾಗಿದೆ", "ಖಾತೆಯಿಂದ ಕಡಿತ",
-    "ಹಣ ಕಳುಹಿಸಿದಿರಿ",
-
-    // Malayalam
-    "പണം അയച്ചു", "തുക ഡെബിറ്റ്",
-    "പണം അടച്ചു", "അക്കൗണ്ടിൽ നിന്ന് കുറച്ചു",
-
-    // Punjabi
-    "ਪੈਸੇ ਭੇਜੇ", "ਰਕਮ ਕੱਟੀ",
-    "ਭੁਗਤਾਨ ਕੀਤਾ", "ਖਾਤੇ ਵਿੱਚੋਂ ਕੱਟੇ",
-
-    // Urdu
-    "رقم بھیجی", "پیسے بھیجے",
-    "ادائیگی کی گئی", "اکاؤنٹ سے رقم کٹی",
-
-    // Odia
-    "ଟଙ୍କା ପଠାଗଲା", "ରାଶି କଟିଲା",
-    "ପେମେଣ୍ଟ ହେଲା", "ଖାତାରୁ କଟିଲା"
-)
+    // ==========================================
+    // AMOUNT DETECTION
+    // ==========================================
 
     private val amountRegex = Regex(
-    """(?:₹|INR|Rs\.?|रु\.?|₨)\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)|([0-9][0-9,]*(?:\.[0-9]{1,2})?)\s*(?:₹|INR|Rs\.?|रुपये|रुपए|रु\.?|રૂપીયા|টাকা|ரூபாய்|రూపాయలు|ರೂಪಾಯಿ|രൂപ|روپے|ଟଙ୍କା)""",
-    RegexOption.IGNORE_CASE
-)
-private fun normalizeDigits(input: String): String {
-
-    val digitMaps = mapOf(
-        '०' to '0', '१' to '1', '२' to '2',
-        '३' to '3', '४' to '4', '५' to '5',
-        '६' to '6', '७' to '7', '८' to '8',
-        '९' to '9',
-
-        '૦' to '0', '૧' to '1', '૨' to '2',
-        '૩' to '3', '૪' to '4', '૫' to '5',
-        '૬' to '6', '૭' to '7', '૮' to '8',
-        '૯' to '9',
-
-        '০' to '0', '১' to '1', '২' to '2',
-        '৩' to '3', '৪' to '4', '৫' to '5',
-        '৬' to '6', '৭' to '7', '৮' to '8',
-        '৯' to '9'
+        """(?:₹|INR|Rs\.?|रु\.?|₨)\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)|([0-9][0-9,]*(?:\.[0-9]{1,2})?)\s*(?:₹|INR|Rs\.?|रुपये|रुपए|रु\.?)""",
+        RegexOption.IGNORE_CASE
     )
 
-    return input.map { digitMaps[it] ?: it }.joinToString("")
-}
+    private fun normalizeDigits(input: String): String {
 
-private fun speakAnnouncement(
-    amount: String,
-    type: String
-) {
-    if (!ttsReady) return
+        val maps = mapOf(
 
-    val message = buildAnnouncement(amount, type)
+            '०' to '0', '१' to '1', '२' to '2',
+            '३' to '3', '४' to '4', '५' to '5',
+            '६' to '6', '७' to '7', '८' to '8',
+            '९' to '9',
 
-    if (message.isBlank()) return
+            '૦' to '0', '૧' to '1', '૨' to '2',
+            '૩' to '3', '૪' to '4', '૫' to '5',
+            '૬' to '6', '૭' to '7', '૮' to '8',
+            '૯' to '9'
+        )
 
-    textToSpeech?.speak(
-        message,
-        TextToSpeech.QUEUE_ADD,
-        null,
-        "PAYALERT_${System.currentTimeMillis()}"
-    )
-}
-
-private fun buildAnnouncement(
-    amount: String,
-    type: String
-): String {
-
-    val value = try {
-        BigDecimal(amount)
-    } catch (_: Exception) {
-        return ""
+        return input.map {
+            maps[it] ?: it
+        }.joinToString("")
     }
 
-    if (value < BigDecimal.ZERO) return ""
+    // ==========================================
+    // APP IDENTIFICATION
+    // ==========================================
 
-    val rupees = value.toBigInteger()
-    val paise = value
-        .remainder(BigDecimal.ONE)
-        .movePointRight(2)
-        .toInt()
+    private fun getApplicationName(
+        packageName: String,
+        message: String
+    ): String {
 
-    val prefs = getSharedPreferences(
-        "PayAlertAI",
-        MODE_PRIVATE
-    )
+        val lower = message.lowercase(Locale.ROOT)
 
-    val language = prefs.getString(
-        "voice_language",
-        "English"
-    ) ?: "English"
+        return when {
 
-    val incoming = type == "INCOMING"
+            packageName == "com.phonepe.app" ->
+                "PhonePe"
 
-    val amountText = if (paise > 0) {
-        "$rupees ${if (language == "Hindi") "रुपये" else if (language == "Marathi") "रुपये" else "rupees"} $paise ${if (language == "Hindi") "पैसे" else if (language == "Marathi") "पैसे" else "paise"}"
-    } else {
-        "$rupees ${if (language == "Hindi") "रुपये" else if (language == "Marathi") "रुपये" else "rupees"}"
-    }
+            packageName == "com.google.android.apps.nbu.paisa.user" ->
+                "Google Pay"
 
-    return when (language) {
+            packageName == "net.one97.paytm" ->
+                "Paytm"
 
-        "Hindi" -> {
-            if (incoming) {
-                "$amountText प्राप्त हुए"
-            } else {
-                "$amountText भेजे गए"
-            }
-        }
+            packageName == "in.org.npci.upiapp" ->
+                "BHIM"
 
-        "Marathi" -> {
-            if (incoming) {
-                "$amountText जमा झाले"
-            } else {
-                "$amountText पाठवले गेले"
-            }
-        }
+            isBankSms(packageName, lower) ->
+                "Bank SMS"
 
-        else -> {
-            if (incoming) {
-                "$amountText received"
-            } else {
-                "$amountText sent"
+            packageName == "android" ->
+                "UPI Notification"
+
+            packageName.contains("messaging") ||
+            packageName.contains("messages") ||
+            packageName.contains("sms") ->
+                "Bank SMS"
+
+            else -> {
+
+                try {
+
+                    val info = packageManager.getApplicationInfo(
+                        packageName,
+                        0
+                    )
+
+                    packageManager.getApplicationLabel(info).toString()
+
+                } catch (_: Exception) {
+
+                    "UPI Notification"
+                }
             }
         }
     }
-}
-    
-    override fun onNotificationPosted(sbn: StatusBarNotification) {
-        Log.d(
-    "PayAlertMonitor",
-    "NOTIFICATION RECEIVED FROM: ${sbn.packageName}"
-)
-        Handler(Looper.getMainLooper()).post {
-    Toast.makeText(
-        applicationContext,
-        "Notification Source: ${sbn.packageName}",
-        Toast.LENGTH_LONG
-    ).show()
+
+    private fun isBankSms(
+        packageName: String,
+        message: String
+    ): Boolean {
+
+        val smsPackage =
+            packageName.contains("messaging") ||
+            packageName.contains("messages") ||
+            packageName.contains("sms")
+
+        val bankContent =
+            message.contains("a/c") ||
+            message.contains("account") ||
+            message.contains("credited by") ||
+            message.contains("debited by") ||
+            message.contains("via upi") ||
+            message.contains("bank")
+
+        return smsPackage || (
+            packageName == "android" &&
+            bankContent &&
+            (
+                message.contains("credited") ||
+                message.contains("debited")
+            )
+        )
+    }
+
+    // ==========================================
+    // TRANSACTION IDENTIFIER EXTRACTION
+    // ==========================================
+
+    private fun extractTransactionIdentifiers(
+        message: String
+    ): Set<String> {
+
+        val result = mutableSetOf<String>()
+
+        val utrPattern = Regex(
+            """\b(?:UTR|RRN|REF(?:ERENCE)?\s*(?:NO\.?|NUMBER|ID))\s*[:#=-]?\s*([A-Z0-9/-]{8,30})""",
+            RegexOption.IGNORE_CASE
+        )
+
+        val transactionPattern = Regex(
+            """\b(?:PHONEPE\s+)?TRANSACTION\s+ID\s*[:#=-]?\s*([A-Z0-9/-]{8,40})""",
+            RegexOption.IGNORE_CASE
+        )
+
+        val upiPattern = Regex(
+            """\bUPI\s*(?:TXN|TRANSACTION)\s*(?:ID|NO|NUMBER)\s*[:#=-]?\s*([A-Z0-9/-]{8,40})""",
+            RegexOption.IGNORE_CASE
+        )
+
+        utrPattern.findAll(message).forEach {
+
+            result.add(
+                "REF:${it.groupValues[1].uppercase(Locale.ROOT)}"
+            )
         }
+
+        transactionPattern.findAll(message).forEach {
+
+            result.add(
+                "TXN:${it.groupValues[1].uppercase(Locale.ROOT)}"
+            )
+        }
+
+        upiPattern.findAll(message).forEach {
+
+            result.add(
+                "TXN:${it.groupValues[1].uppercase(Locale.ROOT)}"
+            )
+        }
+
+        return result
+    }
+
+    // ==========================================
+    // NOTIFICATION PROCESSING
+    // ==========================================
+
+    override fun onNotificationPosted(
+        sbn: StatusBarNotification
+    ) {
 
         try {
 
             if (sbn.packageName == packageName) return
 
-            val notification = sbn.notification
-            val extras = notification.extras ?: return
+            val extras = sbn.notification.extras ?: return
 
             val title = extras.getCharSequence(
                 Notification.EXTRA_TITLE
@@ -369,326 +356,490 @@ private fun buildAnnouncement(
             )?.toString() ?: ""
 
             val message = "$title $text $bigText $subText"
-            Log.d(
-    "PayAlertDuplicate",
-    "SOURCE=${sbn.packageName} | TITLE=$title | TEXT=$text | BIGTEXT=$bigText | SUBTEXT=$subText"
-)
 
-Handler(Looper.getMainLooper()).post {
-    Toast.makeText(
-        applicationContext,
-        message,
-        Toast.LENGTH_LONG
-    ).show()
-}
             Log.d(
-    "PayAlertMonitor",
-    "NOTIFICATION CONTENT: $message"
-)
+                TAG,
+                "SOURCE=${sbn.packageName} CONTENT=$message"
+            )
+
             val lower = message.lowercase(Locale.ROOT)
 
-            // Identify payment direction
+            // Identify transaction direction
 
             val type = when {
 
-    incomingWords.any { lower.contains(it) } ->
-        "INCOMING"
+                outgoingWords.any {
+                    lower.contains(it)
+                } -> "OUTGOING"
 
-    outgoingWords.any { lower.contains(it) } ->
-        "OUTGOING"
+                incomingWords.any {
+                    lower.contains(it)
+                } -> "INCOMING"
 
-    else -> return
-}
-            // Extract payment amount
+                else -> return
+            }
 
-            val normalizedMessage = normalizeDigits(message)
+            // Extract amount
 
-val amountMatch = amountRegex.find(normalizedMessage) ?: return
+            val normalized = normalizeDigits(message)
 
-val amount = (
-    amountMatch.groupValues[1].ifBlank {
-        amountMatch.groupValues[2]
-    }
-).replace(",", "")
+            val match = amountRegex.find(normalized) ?: return
 
-if (amount.toDoubleOrNull() == null) return
+            val amount = (
+                match.groupValues[1].ifBlank {
+                    match.groupValues[2]
+                }
+            ).replace(",", "")
 
-            if (amount.toDoubleOrNull() == null) return
+            val amountValue = try {
+                BigDecimal(amount)
+            } catch (_: Exception) {
+                return
+            }
 
-            // Identify application name automatically
+            if (amountValue <= BigDecimal.ZERO) return
 
-            val appName = getApplicationName(sbn.packageName)
+            // Identify app
 
-            // Find transaction reference if available
-
-            // Improved multilingual transaction reference detection
-
-val referenceRegex = Regex(
-    """(?:UTR(?:\s*(?:NO|NUMBER))?|UPI\s*(?:REF(?:ERENCE)?|TXN|TRANSACTION)\s*(?:NO|NUMBER|ID)?|REF(?:ERENCE)?\s*(?:NO|NUMBER|ID)|TXN\s*(?:ID|NO|NUMBER|REF)|TRANSACTION\s*(?:ID|NO|NUMBER|REF)|RRN|BANK\s*REF(?:ERENCE)?|TRANS(?:ACTION)?\s*REF(?:ERENCE)?|व्यवहार\s*(?:क्रमांक|आईडी)|संदर्भ\s*क्रमांक|વ્યવહાર\s*(?:નંબર|આઈડી)|સંદર્ભ\s*નંબર|লেনদেন\s*আইডি|பரிவர்த்தனை\s*(?:எண்|ஐடி)|లావాదేవీ\s*(?:నంబర్|ఐడి)|ವಹಿವಾಟು\s*(?:ಸಂಖ್ಯೆ|ಐಡಿ)|ഇടപാട്\s*(?:നമ്പർ|ഐഡി)|ਲੈਣ-ਦੇਣ\s*(?:ਨੰਬਰ|ਆਈਡੀ)|لین\s*دین\s*(?:نمبر|آئی ڈی)|କାରବାର\s*(?:ନମ୍ବର|ଆଇଡି))\s*[:#=-]?\s*([A-Za-z0-9/-]+)""",
-    RegexOption.IGNORE_CASE
-)
-
-val reference = referenceRegex
-    .find(message)
-    ?.groupValues
-    ?.getOrNull(1)
-    ?: ""
-
-            val isNewPayment = savePayment(
-    amount = amount,
-    type = type,
-    appName = appName,
-    notificationKey = sbn.key,
-    notificationTime = sbn.postTime,
-    reference = reference
-)
-
-if (isNewPayment) {
-    playAlertSound(type)
-    speakAnnouncement(amount, type)
-}
-        } catch (e: Exception) {
-    Log.e(
-        "PayAlertMonitor",
-        "NOTIFICATION PROCESSING ERROR",
-        e
-    )
-        }
-    }
-
-    private fun getApplicationName(appPackage: String): String {
-
-        return try {
-
-            val appInfo = packageManager.getApplicationInfo(
-                appPackage,
-                0
+            val appName = getApplicationName(
+                sbn.packageName,
+                message
             )
 
-            packageManager.getApplicationLabel(appInfo).toString()
+            // Extract all transaction identifiers
 
-        } catch (_: Exception) {
+            val identifiers =
+                extractTransactionIdentifiers(message)
 
-            appPackage.substringAfterLast(".")
+            val reference = identifiers.joinToString("|")
+
+            val isNew = savePayment(
+
+                amount = amountValue.toPlainString(),
+
+                type = type,
+
+                appName = appName,
+
+                notificationKey = sbn.key,
+
+                notificationTime = sbn.postTime,
+
+                reference = reference,
+
+                message = message,
+
+                packageName = sbn.packageName
+            )
+
+            if (isNew) {
+
+                playAlertSound(type)
+
+                speakAnnouncement(
+                    amountValue.toPlainString(),
+                    type
+                )
+            }
+
+        } catch (e: Exception) {
+
+            Log.e(
+                TAG,
+                "NOTIFICATION PROCESSING ERROR",
+                e
+            )
         }
     }
+
+    // ==========================================
+    // PERMANENT DUPLICATE DETECTION
+    // ==========================================
 
     private fun savePayment(
-    amount: String,
-    type: String,
-    appName: String,
-    notificationKey: String,
-    notificationTime: Long,
-    reference: String
-): Boolean {
+        amount: String,
+        type: String,
+        appName: String,
+        notificationKey: String,
+        notificationTime: Long,
+        reference: String,
+        message: String,
+        packageName: String
+    ): Boolean {
 
-    val prefs = getSharedPreferences(
-        "PayAlertAI",
-        MODE_PRIVATE
-    )
-
-    val payments = JSONArray(
-        prefs.getString("payments", "[]") ?: "[]"
-    )
-
-    val normalizedAmount = try {
-        BigDecimal(amount).stripTrailingZeros().toPlainString()
-    } catch (_: Exception) {
-        amount
-    }
-
-    val cleanReference = reference
-        .trim()
-        .uppercase(Locale.ROOT)
-
-    val isSms = appName.contains(
-        "message",
-        ignoreCase = true
-    ) || appName.contains(
-        "sms",
-        ignoreCase = true
-    )
-
-    val finalAppName = if (isSms) {
-        "Bank SMS"
-    } else {
-        appName
-    }
-
-    val dateFormat = SimpleDateFormat(
-        "dd-MM-yyyy hh:mm a",
-        Locale.getDefault()
-    )
-
-    // Check existing transactions
-
-    for (i in 0 until payments.length()) {
-
-        val old = payments.optJSONObject(i) ?: continue
-
-        val oldAmount = try {
-            BigDecimal(
-                old.optString("amount")
-            ).stripTrailingZeros().toPlainString()
-        } catch (_: Exception) {
-            old.optString("amount")
-        }
-
-        val oldType = old.optString("type")
-
-        val oldReference = old.optString("reference")
-            .trim()
-            .uppercase(Locale.ROOT)
-
-        val oldTime = old.optLong(
-            "timestamp",
-            0L
+        val prefs = getSharedPreferences(
+            PREFS,
+            MODE_PRIVATE
         )
 
-        val timeDifference = if (oldTime > 0L) {
-            kotlin.math.abs(notificationTime - oldTime)
-        } else {
-            Long.MAX_VALUE
+        val payments = JSONArray(
+            prefs.getString("payments", "[]") ?: "[]"
+        )
+
+        val currentIds = reference
+            .split("|")
+            .filter { it.isNotBlank() }
+            .toSet()
+
+        val normalizedAmount = BigDecimal(amount)
+            .stripTrailingZeros()
+            .toPlainString()
+
+        val messageFingerprint = createHash(
+            "$packageName|${message.trim().lowercase(Locale.ROOT)}"
+        )
+
+        // Search all saved transactions
+
+        for (i in 0 until payments.length()) {
+
+            val old = payments.optJSONObject(i) ?: continue
+
+            val oldAmount = try {
+
+                BigDecimal(
+                    old.optString("amount")
+                ).stripTrailingZeros().toPlainString()
+
+            } catch (_: Exception) {
+
+                old.optString("amount")
+            }
+
+            val oldType = old.optString("type")
+
+            val oldReference = old.optString("reference")
+
+            val oldIds = oldReference
+                .split("|")
+                .filter { it.isNotBlank() }
+                .toSet()
+
+            val oldFingerprint =
+                old.optString("notificationFingerprint")
+
+            // Level 1: Exact notification fingerprint
+
+            val exactNotificationDuplicate =
+                oldFingerprint.isNotBlank() &&
+                oldFingerprint == messageFingerprint
+
+            // Level 2: UTR / Reference / Transaction ID
+
+            val sameTransactionIdentifier =
+                currentIds.isNotEmpty() &&
+                oldIds.isNotEmpty() &&
+                currentIds.intersect(oldIds).isNotEmpty()
+
+            // A shared identifier alone must also agree
+            // on amount and payment direction.
+
+            val samePaymentByIdentifier =
+                sameTransactionIdentifier &&
+                normalizedAmount == oldAmount &&
+                type == oldType
+
+            if (
+                exactNotificationDuplicate ||
+                samePaymentByIdentifier
+            ) {
+
+                // Merge all identifiers without changing
+                // the first notification's app name.
+
+                if (samePaymentByIdentifier) {
+
+                    val mergedIds = (oldIds + currentIds)
+                        .distinct()
+
+                    old.put(
+                        "reference",
+                        mergedIds.joinToString("|")
+                    )
+                }
+
+                prefs.edit()
+                    .putString("payments", payments.toString())
+                    .apply()
+
+                Log.d(
+                    DUPLICATE_TAG,
+                    "DUPLICATE BLOCKED: $normalizedAmount"
+                )
+
+                return false
+            }
         }
 
-        val samePaymentByReference =
-            cleanReference.isNotBlank() &&
-            oldReference.isNotBlank() &&
-            cleanReference == oldReference &&
-            normalizedAmount == oldAmount &&
-            type == oldType
+        // No reliable matching identifier:
+        // preserve a separate transaction rather than
+        // incorrectly merging two genuine payments.
 
-        val differentSource =
-            old.optString("app") != finalAppName
+        val record = JSONObject().apply {
 
-        val samePaymentByTime =
-            cleanReference.isBlank() &&
-            oldReference.isBlank() &&
-            normalizedAmount == oldAmount &&
-            type == oldType &&
-            differentSource &&
-            timeDifference <= 120000L
+            put("amount", normalizedAmount)
 
-        if (samePaymentByReference || samePaymentByTime) {
+            put("type", type)
 
-            // Prefer UPI app name over Bank SMS
+            put("app", appName)
 
-            if (old.optString("app") == "Bank SMS" &&
-                finalAppName != "Bank SMS"
-            ) {
-                old.put("app", finalAppName)
-            }
-
-            if (oldReference.isBlank() &&
-                cleanReference.isNotBlank()
-            ) {
-                old.put("reference", cleanReference)
-            }
-
-            old.put("timestamp", notificationTime)
-
-            prefs.edit()
-                .putString("payments", payments.toString())
-                .apply()
-
-            Log.d(
-                "PayAlertDuplicate",
-                "Duplicate payment detected and merged"
+            put(
+                "date",
+                SimpleDateFormat(
+                    "dd-MM-yyyy hh:mm a",
+                    Locale.getDefault()
+                ).format(Date(notificationTime))
             )
 
-            return false
+            put("timestamp", notificationTime)
+
+            put("reference", reference)
+
+            put("notificationFingerprint", messageFingerprint)
+
+            put("notificationKey", notificationKey)
+
+            put("sourcePackage", packageName)
+        }
+
+        payments.put(record)
+
+        // Keep latest 500 records
+
+        val limited = JSONArray()
+
+        val start = maxOf(
+            0,
+            payments.length() - 500
+        )
+
+        for (i in start until payments.length()) {
+
+            limited.put(
+                payments.getJSONObject(i)
+            )
+        }
+
+        prefs.edit()
+            .putString("payments", limited.toString())
+            .apply()
+
+        Log.d(
+            DUPLICATE_TAG,
+            "NEW PAYMENT SAVED: $appName $normalizedAmount"
+        )
+
+        return true
+    }
+
+    // ==========================================
+    // HASH GENERATION
+    // ==========================================
+
+    private fun createHash(input: String): String {
+
+        return MessageDigest
+            .getInstance("SHA-256")
+            .digest(input.toByteArray())
+            .joinToString("") {
+
+                "%02x".format(it)
+            }
+    }
+
+    // ==========================================
+    // VOICE ANNOUNCEMENT
+    // ==========================================
+
+    private fun speakAnnouncement(
+        amount: String,
+        type: String
+    ) {
+
+        if (!ttsReady) return
+
+        val message = buildAnnouncement(
+            amount,
+            type
+        )
+
+        if (message.isBlank()) return
+
+        textToSpeech?.speak(
+            message,
+            TextToSpeech.QUEUE_ADD,
+            null,
+            "PAYALERT_${System.currentTimeMillis()}"
+        )
+    }
+
+    private fun buildAnnouncement(
+        amount: String,
+        type: String
+    ): String {
+
+        val value = try {
+            BigDecimal(amount)
+        } catch (_: Exception) {
+            return ""
+        }
+
+        val rupees = value.toBigInteger()
+
+        val paise = value
+            .remainder(BigDecimal.ONE)
+            .movePointRight(2)
+            .toInt()
+
+        val prefs = getSharedPreferences(
+            PREFS,
+            MODE_PRIVATE
+        )
+
+        val language = prefs.getString(
+            "voice_language",
+            "English"
+        ) ?: "English"
+
+        val incoming = type == "INCOMING"
+
+        val currency = when (language) {
+
+            "Hindi" -> "रुपये"
+
+            "Marathi" -> "रुपये"
+
+            else -> "rupees"
+        }
+
+        val paiseText = when (language) {
+
+            "Hindi" -> "पैसे"
+
+            "Marathi" -> "पैसे"
+
+            else -> "paise"
+        }
+
+        val amountText = if (paise > 0) {
+
+            "$rupees $currency $paise $paiseText"
+
+        } else {
+
+            "$rupees $currency"
+        }
+
+        return when (language) {
+
+            "Hindi" -> {
+
+                if (incoming) {
+                    "$amountText प्राप्त हुए"
+                } else {
+                    "$amountText भेजे गए"
+                }
+            }
+
+            "Marathi" -> {
+
+                if (incoming) {
+                    "$amountText जमा झाले"
+                } else {
+                    "$amountText पाठवले गेले"
+                }
+            }
+
+            else -> {
+
+                if (incoming) {
+                    "$amountText received"
+                } else {
+                    "$amountText sent"
+                }
+            }
         }
     }
 
-    // Save new transaction
-
-    val record = JSONObject().apply {
-
-        put("amount", normalizedAmount)
-        put("type", type)
-        put("app", finalAppName)
-
-        put(
-            "date",
-            dateFormat.format(Date(notificationTime))
-        )
-
-        put("timestamp", notificationTime)
-        put("reference", cleanReference)
-    }
-
-    payments.put(record)
-
-    // Keep latest 500 transactions
-
-    val limitedPayments = JSONArray()
-
-    val start = maxOf(0, payments.length() - 500)
-
-    for (i in start until payments.length()) {
-        limitedPayments.put(
-            payments.getJSONObject(i)
-        )
-    }
-
-    prefs.edit()
-        .putString("payments", limitedPayments.toString())
-        .apply()
-
-    Log.d(
-        "PayAlertDuplicate",
-        "New payment saved: $finalAppName - $normalizedAmount"
-    )
-
-    return true
-    }
+    // ==========================================
+    // ALERT SOUND
+    // ==========================================
 
     private fun playAlertSound(type: String) {
 
-    val prefs = getSharedPreferences(
-        "PayAlertAI",
-        MODE_PRIVATE
-    )
-
-    val enabled = if (type == "INCOMING") {
-        prefs.getBoolean("incoming_sound_enabled", true)
-    } else {
-        prefs.getBoolean("outgoing_sound_enabled", true)
-    }
-
-    if (!enabled) return
-
-    try {
-
-        val tone = ToneGenerator(
-            AudioManager.STREAM_NOTIFICATION,
-            80
+        val prefs = getSharedPreferences(
+            PREFS,
+            MODE_PRIVATE
         )
 
-        val toneType = if (type == "INCOMING") {
-            ToneGenerator.TONE_PROP_ACK
+        val enabled = if (type == "INCOMING") {
+
+            prefs.getBoolean(
+                "incoming_sound_enabled",
+                true
+            )
+
         } else {
-            ToneGenerator.TONE_PROP_BEEP
+
+            prefs.getBoolean(
+                "outgoing_sound_enabled",
+                true
+            )
         }
 
-        tone.startTone(toneType, 300)
+        if (!enabled) return
 
-        Handler(Looper.getMainLooper()).postDelayed({
-            tone.release()
-        }, 500)
+        try {
 
-    } catch (_: Exception) {
-        // Sound unavailable
+            val tone = ToneGenerator(
+                AudioManager.STREAM_NOTIFICATION,
+                80
+            )
+
+            val toneType = if (type == "INCOMING") {
+
+                ToneGenerator.TONE_PROP_ACK
+
+            } else {
+
+                ToneGenerator.TONE_PROP_BEEP
+            }
+
+            tone.startTone(
+                toneType,
+                300
+            )
+
+            Handler(Looper.getMainLooper()).postDelayed({
+
+                tone.release()
+
+            }, 500)
+
+        } catch (e: Exception) {
+
+            Log.e(
+                TAG,
+                "ALERT SOUND ERROR",
+                e
+            )
+        }
     }
-}
 
-override fun onDestroy() {
-    textToSpeech?.stop()
-    textToSpeech?.shutdown()
-    textToSpeech = null
-    ttsReady = false
+    // ==========================================
+    // SERVICE DESTROY
+    // ==========================================
 
-    super.onDestroy()
-}
-    
+    override fun onDestroy() {
+
+        textToSpeech?.stop()
+
+        textToSpeech?.shutdown()
+
+        textToSpeech = null
+
+        ttsReady = false
+
+        super.onDestroy()
+    }
 }
