@@ -51,7 +51,8 @@ private val supabaseAnonKey =
 "sb_publishable_54vGk5z4bpBA6KHt26NERA_X7cX8Cvd"
 
 private var authAccessToken: String? = null
-private var authDeviceSessionId: String? = null    
+private var authDeviceSessionId: String? = null 
+private var isValidatingDeviceSession = false    
 private var authRefreshToken: String? = null
 private var authUserId: String? = null
 private var currentUsername: String? = null
@@ -6173,6 +6174,107 @@ private fun downloadAndInstallPayAlert(downloadUrl: String) {
             }
         }
         }
+}
+
+private fun validateDeviceSession() {
+
+    if (isValidatingDeviceSession) return
+
+    val accessToken = authAccessToken ?: return
+    val deviceId = authDeviceSessionId
+
+    if (deviceId.isNullOrBlank()) {
+        clearAuthSession()
+        recreate()
+        return
+    }
+
+    isValidatingDeviceSession = true
+
+    Thread {
+        var sessionReplaced = false
+
+        try {
+            val url = URL(
+                "$supabaseUrl/functions/v1/validate-device-session"
+            )
+
+            val connection = url.openConnection() as HttpURLConnection
+
+            try {
+                connection.requestMethod = "POST"
+                connection.connectTimeout = 15000
+                connection.readTimeout = 15000
+                connection.doOutput = true
+
+                connection.setRequestProperty(
+                    "Content-Type", "application/json"
+                )
+
+                connection.setRequestProperty(
+                    "apikey", supabaseAnonKey
+                )
+
+                connection.setRequestProperty(
+                    "Authorization", "Bearer $accessToken"
+                )
+
+                val request = JSONObject().apply {
+                    put("device_session_id", deviceId)
+                }
+
+                connection.outputStream.use {
+                    it.write(request.toString().toByteArray(Charsets.UTF_8))
+                }
+
+                val responseCode = connection.responseCode
+
+                val responseText = (
+                    if (responseCode in 200..299)
+                        connection.inputStream
+                    else
+                        connection.errorStream
+                    )?.bufferedReader()?.use { it.readText() } ?: ""
+
+                if (responseText.isNotBlank()) {
+                    val response = JSONObject(responseText)
+
+                    if (
+                        response.optBoolean("valid", false).not() &&
+                        response.optString("reason") == "SESSION_REPLACED"
+                    ) {
+                        sessionReplaced = true
+                    }
+                }
+
+            } finally {
+                connection.disconnect()
+            }
+
+        } catch (e: Exception) {
+            android.util.Log.e(
+                "PayAlertAI",
+                "Device validation network error",
+                e
+            )
+        }
+
+        runOnUiThread {
+            isValidatingDeviceSession = false
+
+            if (sessionReplaced) {
+                clearAuthSession()
+                android.widget.Toast.makeText(
+                    this,
+                    "Your account is now active on another mobile. Please login again.",
+                    android.widget.Toast.LENGTH_LONG
+                ).show()
+
+                recreate()
+            }
+        }
+
+    }.start()
 }
 
 }
