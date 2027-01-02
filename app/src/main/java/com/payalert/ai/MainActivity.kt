@@ -184,8 +184,7 @@ val encryptedText = prefs.getString(
     authUserId = session.optString("user_id")  
     currentUsername = session.optString("username")  
 authDeviceSessionId =
-    json.optString("device_session_id", "").takeIf { it.isNotBlank() }
-    
+    session.optString("device_session_id", "").takeIf { it.isNotBlank() }
     !authAccessToken.isNullOrBlank() &&  
         !authRefreshToken.isNullOrBlank()  
 
